@@ -1,3 +1,5 @@
+import 'package:discere/learning/model/learning_mode.dart';
+
 /// A subdeck of a stored deck, as the edit page shows it.
 class Subdeck {
   final String deckId;
@@ -12,12 +14,18 @@ class Subdeck {
   /// species and their progress; they are only left out when read.
   final bool isActive;
 
+  /// What its species are asked for, `null` for the deck's own learning mode
+  /// (`DeckConfig.learningMode`). Which mode each species of a deck ends up
+  /// in is `DeckLearningModes`' answer.
+  final LearningMode? learningMode;
+
   const Subdeck({
     required this.deckId,
     required this.id,
     required this.name,
     required this.sortOrder,
     required this.isActive,
+    this.learningMode,
   });
 
   /// A `deck_subdecks` row.
@@ -27,5 +35,9 @@ class Subdeck {
     name: map['name'] as String,
     sortOrder: map['sort_order'] as int,
     isActive: map['is_active'] == 1,
+    learningMode: switch (map['learning_mode']) {
+      final String mode => LearningMode.fromStorage(mode),
+      _ => null,
+    },
   );
 }

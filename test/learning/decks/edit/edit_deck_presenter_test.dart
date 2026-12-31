@@ -105,7 +105,10 @@ void main() {
       Set<String> active, {
       Map<String, String> bySpecies = const {'a': 'l1'},
     }) => SubdeckDraft(
-      subdecks: const [(id: 'l1', name: 'One'), (id: 'l2', name: 'Two')],
+      subdecks: const [
+        (id: 'l1', name: 'One', learningMode: null),
+        (id: 'l2', name: 'Two', learningMode: null),
+      ],
       subdeckIdBySpeciesId: bySpecies,
       activeSubdeckIds: active,
     );

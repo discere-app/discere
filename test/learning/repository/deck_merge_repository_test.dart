@@ -132,7 +132,7 @@ void main() {
     await subdecks.writeStructure(
       _old,
       const SubdeckStructure(
-        subdecks: [(id: 'o1', name: 'Old 1')],
+        subdecks: [(id: 'o1', name: 'Old 1', learningMode: null)],
         subdeckIdBySpeciesId: {'sp-a': 'o1'},
         subdeckIdByUnresolvedName: {},
       ),
@@ -140,7 +140,10 @@ void main() {
     await subdecks.writeStructure(
       _new,
       const SubdeckStructure(
-        subdecks: [(id: 'n1', name: 'New 1'), (id: 'n2', name: 'New 2')],
+        subdecks: [
+          (id: 'n1', name: 'New 1', learningMode: null),
+          (id: 'n2', name: 'New 2', learningMode: null),
+        ],
         subdeckIdBySpeciesId: {'sp-a': 'n1', 'sp-c': 'n2'},
         subdeckIdByUnresolvedName: {},
       ),

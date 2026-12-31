@@ -1,4 +1,5 @@
 import 'package:discere/learning/model/create_subdeck.dart';
+import 'package:discere/learning/model/learning_mode.dart';
 import 'package:discere/learning/model/subdeck_structure.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,14 +13,15 @@ void main() {
           id: 'l2',
           name: 'Level 2',
           speciesNames: {'Bb bb', 'Zz unknown'},
+          learningMode: LearningMode.genus,
         ),
       ],
       {'Aa aa': 'sp-a', 'Bb bb': 'sp-b'},
     );
 
     expect(structure.subdecks, [
-      (id: 'l1', name: 'Level 1'),
-      (id: 'l2', name: 'Level 2'),
+      (id: 'l1', name: 'Level 1', learningMode: null),
+      (id: 'l2', name: 'Level 2', learningMode: LearningMode.genus),
     ]);
     expect(structure.subdeckIdBySpeciesId, {'sp-a': 'l1', 'sp-b': 'l2'});
     expect(structure.subdeckIdByUnresolvedName, {'Zz unknown': 'l2'});
@@ -83,7 +85,9 @@ void main() {
       {'Aa aa': 'sp-a'},
     ).withoutUnresolvedNames();
 
-    expect(structure.subdecks, [(id: 'l1', name: 'Level 1')]);
+    expect(structure.subdecks, [
+      (id: 'l1', name: 'Level 1', learningMode: null),
+    ]);
     expect(structure.subdeckIdBySpeciesId, {'sp-a': 'l1'});
     expect(structure.subdeckIdByUnresolvedName, isEmpty);
   });

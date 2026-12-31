@@ -397,7 +397,11 @@ void main() {
       await enterName(tester, 'First');
       await confirmName(tester);
       await save(tester);
-      expect(savedEdit().subdecks.first, (id: '1', name: 'First'));
+      expect(savedEdit().subdecks.first, (
+        id: '1',
+        name: 'First',
+        learningMode: null,
+      ));
     });
 
     testWidgets('deleting asks nothing, leaves the species in the deck and in '
@@ -415,7 +419,7 @@ void main() {
       await save(tester);
 
       final edit = savedEdit();
-      expect(edit.subdecks, [(id: '1', name: 'Level 1')]);
+      expect(edit.subdecks, [(id: '1', name: 'Level 1', learningMode: null)]);
       expect(edit.moves, {'b': null});
       verifyNever(
         decksService.updateDeck(

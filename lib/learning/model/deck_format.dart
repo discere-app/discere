@@ -34,6 +34,14 @@ final class MalformedDeckFormat extends DeclaredDeckFormat {
 /// as the learning settings, is optional within the current version, and
 /// what its absence means is part of the format and never changes.
 ///
+/// A subdeck's own `learningMode` is such a field, within version 2. An app
+/// that does not know it reads the subdeck and asks its species in the
+/// deck's learning mode: a deck asking a little less fittingly, not a deck
+/// read wrongly — every species is still there, in its subdeck, and
+/// switching the subdeck off still leaves it out. Like the deck's own
+/// learning settings, it is only what a subdeck created from the JSON
+/// starts with.
+///
 /// An app reads every version up to [supportedVersion] — older decks are
 /// never migrated in place, since nobody holds all the shared copies, but
 /// mapped onto the current model while reading — and turns down a newer one

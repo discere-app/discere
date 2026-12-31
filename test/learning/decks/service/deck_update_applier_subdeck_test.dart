@@ -1,6 +1,7 @@
 import 'package:discere/catalog/repository/deprecated_species_name_repository.dart';
 import 'package:discere/learning/decks/service/deck_update_applier.dart';
 import 'package:discere/learning/model/create_deck.dart';
+import 'package:discere/learning/model/learning_mode.dart';
 import 'package:discere/learning/model/subdeck_edit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -116,6 +117,33 @@ void main() {
     );
   });
 
+  test('an update brings a new subdeck in the mode the catalog gives it, and '
+      'leaves a subdeck already there in its own', () async {
+    await update(
+      _entry('''
+      {
+        "name": "Sharks", "description": "", "sourceId": "sharks",
+        "updatedAt": "2026-02-01T00:00:00Z",
+        "speciesNames": ["Carcharodon carcharias", "Prionace glauca",
+                         "Rhincodon typus"],
+        "subdecks": [
+          {"id": "l1", "name": "Level 1", "learningMode": "family",
+           "speciesNames": ["Carcharodon carcharias"]},
+          {"id": "corals", "name": "Corals", "learningMode": "genus",
+           "speciesNames": ["Prionace glauca"]}
+        ]
+      }
+      '''),
+    );
+
+    expect(
+      (await stack.decksService.getSubdecks(
+        deckId,
+      )).map((s) => (s.id, s.learningMode)),
+      [('l1', null), ('corals', LearningMode.genus)],
+    );
+  });
+
   test('declined additions get no place in a subdeck, declined removals '
       'keep theirs only where the catalog still has one', () async {
     final remote = _entry('''
@@ -197,9 +225,9 @@ void main() {
         deckId,
         const SubdeckEdit(
           subdecks: [
-            (id: 'l2', name: 'Big ones'),
-            (id: 'mine', name: 'Mine'),
-            (id: 'l1', name: 'Level 1'),
+            (id: 'l2', name: 'Big ones', learningMode: null),
+            (id: 'mine', name: 'Mine', learningMode: null),
+            (id: 'l1', name: 'Level 1', learningMode: null),
           ],
           moves: {_blueShark: 'mine'},
         ),

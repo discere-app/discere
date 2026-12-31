@@ -24,8 +24,9 @@ class SubdeckRepository {
 
   /// Makes [structure] the subdecks of [deckId], in one transaction.
   ///
-  /// A subdeck already there keeps whether it is active and takes the new
-  /// name and position; a new one starts active. A subdeck the structure no
+  /// A subdeck already there keeps whether it is active and its learning
+  /// mode, and takes the new name and position; a new one starts active, in
+  /// the learning mode the structure gives it. A subdeck the structure no
   /// longer has goes, and its species with it into no subdeck at all. Which
   /// species and names belong where is replaced as a whole, and with it any
   /// division of the user's: the deck has this one now and is no longer
@@ -85,8 +86,8 @@ class SubdeckRepository {
     whereArgs: [deckId, for (final subdeck in kept) subdeck.id],
   );
 
-  /// A subdeck already there keeps whether it is active; a new one starts
-  /// active.
+  /// A subdeck already there keeps whether it is active and its learning
+  /// mode, both the user's; a new one starts active, in the heading's mode.
   void _writeHeadings(
     Batch batch,
     String deckId,
@@ -98,6 +99,7 @@ class SubdeckRepository {
         'subdeck_id': subdeck.id,
         'name': subdeck.name,
         'sort_order': index,
+        'learning_mode': subdeck.learningMode?.storageValue,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
       batch.update(
         'deck_subdecks',

@@ -241,7 +241,8 @@ class DecksService extends ChangeNotifier {
   }
 
   /// [deckId] in the form it is shared in, with its current learning mode,
-  /// name type and review mode for the deck imported from it to start with.
+  /// name type and review mode, and each subdeck's own learning mode, for the
+  /// deck imported from it to start with.
   Future<CreateDeck> getCreateDeck(String deckId) async {
     final List<BaseDeck> decks = await _getRawDecksByIds({deckId});
     if (decks.isEmpty) {
@@ -277,6 +278,7 @@ class DecksService extends ChangeNotifier {
                       if (subdeckIdBySpeciesId[species.id] == subdeck.id)
                         species.getBinomialName(),
                   },
+                  learningMode: subdeck.learningMode,
                 ),
             ],
       learningMode: config.learningMode,

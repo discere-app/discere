@@ -102,11 +102,7 @@ class DeckImportService {
         reviewMode: reviewMode,
         subdecks: [
           for (final subdeck in subdecks ?? const <CreateSubdeck>[])
-            CreateSubdeck(
-              id: subdeck.id,
-              name: subdeck.name,
-              speciesNames: subdeck.speciesNames.intersection(names),
-            ),
+            subdeck.withSpeciesNames(subdeck.speciesNames.intersection(names)),
         ],
       ),
     );
