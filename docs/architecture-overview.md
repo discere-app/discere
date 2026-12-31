@@ -358,6 +358,7 @@ erDiagram
         TEXT name
         INTEGER sort_order
         INTEGER is_active
+        TEXT learning_mode
     }
 
     deck_subdeck_species {
@@ -671,9 +672,10 @@ answer again it carries on from that state. So card sourcing skips them
 (`getUninitializedStats` reads past them, the due cards are filtered),
 `AnswerableCardsService.deckStat` counts from the rows of the species with an
 answer, and reminders count `AnswerableCardsService.reviewDatesOfCards`: per
-deck only the rows of its active learning mode and name type, without the
+deck only the rows of its active name type, each species in the learning
+mode it is asked in (see "Learning mode per subdeck" below), without the
 species that have no answer in it — one user-DB query across all decks, plus
-one reference-DB lookup when some deck is in genus or family mode.
+one reference-DB lookup when some species is asked for a genus or family.
 
 ### Switched-off subdecks
 
@@ -689,6 +691,32 @@ a subdeck holding the last cards cannot be switched off, and a change that
 leaves none — such as moving them into a subdeck that is off — switches all
 subdecks on (`SubdeckMembership`, `EditDeckPresenter`). A deck without species
 has nothing to lose, so its empty subdecks switch freely.
+
+### Learning mode per subdeck
+
+A subdeck may ask its species in another learning mode than the deck
+(`deck_subdecks.learning_mode`, `NULL` for the deck's own) — corals by genus
+in a deck that asks its fish by family, say. A species lies in at most one
+subdeck, so each species of a deck is asked in exactly one mode: its
+subdeck's where a switched-on subdeck sets one, the deck's
+(`deck_config.learning_mode`) otherwise. `DeckLearningModes`
+(`lib/learning/model/`) is that answer, loaded by
+`AnswerableCardsService.learningModesOf`; a review session reads it once
+along with the deck config and hands it to every call. Everything asks it
+rather than the config: whether a species has an answer, which rows are due,
+counted or initialized, which row a review grades and its interval preview
+reads, the name a card shows and its multiple-choice options. The progress
+of each mode stays apart in `flashcard_stats`, so a species keeps the rows of
+every mode it was ever asked in; only the row of its current mode is its
+card, and the others are only left out when read, like the rows of a species
+without an answer. A session seeds and reads the rows of every mode in use
+and hands each species out once, in its own mode; a batch of new cards takes
+one card of each mode in turn, so no mode waits for another. The
+distractor pools are kept per mode and fed only by the deck species asked in
+it (`TaxonomyDistractorPools`). Where a deck's species are not all asked for
+the species, the front of a card names the rank it asks for
+(`AskedRankPresenter`, `AskedRankBadge`). The mode is set from a deck's JSON
+(§7.5); `nameType` and `reviewMode` stay the deck's.
 
 ### Key Parameters (per deck, configurable)
 
@@ -813,7 +841,7 @@ deck as text, file or QR code (`CreateDeck`):
   "speciesNames": ["Amphiprion bicinctus", "Pterois miles", "Carcharhinus longimanus"],
   "subdecks": [
     {"id": "level-1", "name": "Level 1", "translations": {"de": {"name": "Stufe 1"}}, "speciesNames": ["Amphiprion bicinctus", "Pterois miles"]},
-    {"id": "level-2", "name": "Level 2", "speciesNames": ["Carcharhinus longimanus"]}
+    {"id": "level-2", "name": "Level 2", "speciesNames": ["Carcharhinus longimanus"], "learningMode": "species"}
   ],
   "supersedes": ["red-sea-level-1", "red-sea-level-2"],
   "learningMode": "genus",
@@ -901,6 +929,16 @@ deck as text, file or QR code (`CreateDeck`):
   are a starting point: a deck update ignores them, so the user's settings
   stay, and a change to them alone is no update. A freshly imported merge
   target takes the settings of the deck it supersedes instead (step 3 below).
+- A subdeck's own `learningMode` is optional too, within version 2: the mode
+  its species are asked in where it differs from the deck's (§6, "Learning
+  mode per subdeck"), read the same way as the deck's. It is what a subdeck
+  created from the JSON starts with — on import, and when a deck update or a
+  freshly imported merge target brings the subdeck new. A subdeck already
+  stored keeps its own mode through an update or a merge. A shared deck
+  carries each stored subdeck's mode, and none for a subdeck in the deck's
+  own. An older app ignores it and asks the subdeck in the deck's mode, which
+  is a deck asked less fittingly rather than one read wrongly, so it needs no
+  new format version (`DeckFormat`).
 
 A local deck imported from an entry that another entry supersedes is not
 offered updates any more but a merge: "replaced by …" on its card
