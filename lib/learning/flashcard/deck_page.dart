@@ -10,6 +10,7 @@ import 'package:discere/learning/flashcard/empty_session_state.dart';
 import 'package:discere/learning/flashcard/flashcard_tutorial.dart';
 import 'package:discere/learning/flashcard/flashcard_widget.dart';
 import 'package:discere/learning/flashcard/flip_swipe_detector.dart';
+import 'package:discere/learning/flashcard/glass_button_frame.dart';
 import 'package:discere/learning/flashcard/no_data_downloaded_dialog.dart';
 import 'package:discere/learning/flashcard/no_more_cards_dialog.dart';
 import 'package:discere/learning/flashcard/no_photo_gaps_dialog.dart';
@@ -448,7 +449,7 @@ class DeckPageState extends State<DeckPage> {
       key: ValueKey('flashcard_${_session.currentIndex}'),
       speciesWithLocalImage: card,
       language: widget.deck.language,
-      learningMode: _session.learningMode,
+      learningModes: _session.learningModes,
       nameType: _session.nameType,
       namesMayStillRefine: _session.namesMayStillRefine(card.species),
       reviewMode: _session.effectiveReviewMode,
@@ -507,7 +508,7 @@ class DeckPageState extends State<DeckPage> {
 
   void _showFlashcardTutorial() {
     FlashcardTutorial(
-      learningMode: _session.learningMode,
+      learningMode: _session.config.learningMode,
       isMultipleChoice:
           _session.effectiveReviewMode == ReviewMode.multipleChoice,
       hasImage: _session.currentCard.localPictures.isNotEmpty,
@@ -530,12 +531,7 @@ class _FloatingBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.35),
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-      ),
+    return GlassButtonFrame(
       child: IconButton(
         icon: const Icon(Icons.arrow_back, color: Colors.white),
         onPressed: () => Navigator.of(context).maybePop(),

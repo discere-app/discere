@@ -20,6 +20,7 @@ import 'package:discere/learning/flashcard/service/fsrs_service.dart';
 import 'package:discere/learning/flashcard/service/multiple_choice_distractor_pool_service.dart';
 import 'package:discere/learning/model/base_deck.dart';
 import 'package:discere/learning/model/deck_config.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/deck_stat.dart';
 import 'package:discere/learning/model/flashcard_stat.dart';
 import 'package:discere/learning/model/review_mode.dart';
@@ -37,6 +38,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../mocks.mocks.dart';
+import '../../support/answerable_cards_in_deck_mode.dart';
 
 /// Covers two DeckPageState (lib/learning/flashcard/deck_page.dart) behaviors
 /// that had no test coverage: the per-card fallback from multiple-choice to
@@ -87,6 +89,7 @@ class TestFlashcardReviewService extends Fake
   Future<List<SpeciesWithLocalImages>> getFlashCardsForReview(
     String deckId,
     DeckConfig config,
+    DeckLearningModes learningModes,
   ) async => flashcards;
 
   // Shown under the rating buttons in flip mode; loaded once per card.
@@ -95,6 +98,7 @@ class TestFlashcardReviewService extends Fake
     String speciesId,
     String deckId,
     DeckConfig config,
+    DeckLearningModes learningModes,
   ) async => const {
     ReviewGrade.again: '1m',
     ReviewGrade.hard: '10m',
@@ -107,6 +111,7 @@ class TestFlashcardReviewService extends Fake
     String speciesId,
     String deckId,
     DeckConfig config,
+    DeckLearningModes learningModes,
     ReviewGrade grade,
   ) async {
     reviews.add((speciesId, grade));
@@ -148,9 +153,16 @@ class _GatedFlashcardReviewService extends TestFlashcardReviewService {
     String speciesId,
     String deckId,
     DeckConfig config,
+    DeckLearningModes learningModes,
     ReviewGrade grade,
   ) async {
-    final stat = await super.reviewCard(speciesId, deckId, config, grade);
+    final stat = await super.reviewCard(
+      speciesId,
+      deckId,
+      config,
+      learningModes,
+      grade,
+    );
     await _gate.future;
     return stat;
   }
@@ -322,7 +334,7 @@ Widget _buildApp(
         value: DeckSessionService(
           flashcardReviewService: flashcardReviewService,
           decksService: decksService,
-          answerableCards: MockAnswerableCardsService(),
+          answerableCards: answerableCardsInDeckMode(),
           enrichmentQueueService: enrichmentQueueService,
           distractorPoolService: MultipleChoiceDistractorPoolService(
             taxonomyRepository: MockTaxonomyRepository(),

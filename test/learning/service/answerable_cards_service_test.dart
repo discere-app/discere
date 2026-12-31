@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:discere/catalog/repository/taxon_assignment_repository.dart';
 import 'package:discere/learning/flashcard/service/flashcard_review_service.dart';
 import 'package:discere/learning/model/deck_config.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/flashcard_stat.dart';
 import 'package:discere/learning/model/learning_mode.dart';
 import 'package:discere/learning/model/name_type.dart';
@@ -40,6 +41,8 @@ const _withoutAnswer = {_placeholderFamily, _noFamily};
 
 const _family = DeckConfig(deckId: _deckId, learningMode: LearningMode.family);
 const _species = DeckConfig(deckId: _deckId);
+const _familyModes = DeckLearningModes.uniform(LearningMode.family);
+const _speciesModes = DeckLearningModes.uniform(LearningMode.species);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -145,47 +148,39 @@ void main() {
   test('finds the species without an answer in family mode, and none in '
       'species mode', () async {
     expect(
-      await answerableCards.speciesWithoutCard(_deckId, LearningMode.family),
+      await answerableCards.speciesWithoutCard(_deckId, _familyModes),
       _withoutAnswer,
     );
     expect(
-      await answerableCards.speciesWithoutCard(_deckId, LearningMode.species),
+      await answerableCards.speciesWithoutCard(_deckId, _speciesModes),
       isEmpty,
     );
   });
 
   test('in family mode a species without an answer is neither initialized, '
       'counted nor due', () async {
-    await review.initializeNextBatch(_deckId, _family);
+    await review.initializeNextBatch(_deckId, _family, _familyModes);
 
     expect(await initializedIn(LearningMode.family), _sharks);
-    final stat = await answerableCards.deckStat(
-      _deckId,
-      learningMode: LearningMode.family,
-      nameType: NameType.commonName,
-    );
+    final stat = await answerableCards.deckStat(_family);
     expect(
       (stat.totalCount, stat.uninitializedCount, stat.dueCount),
       (3, 0, 3),
     );
-    await review.getFlashCardsForReview(_deckId, _family);
+    await review.getFlashCardsForReview(_deckId, _family, _familyModes);
     verify(media.resolveAllFromCache(_sharks)).called(1);
   });
 
   test(
     'in species mode both count and are initialized like any other',
     () async {
-      await review.initializeNextBatch(_deckId, _species);
+      await review.initializeNextBatch(_deckId, _species, _speciesModes);
 
       expect(await initializedIn(LearningMode.species), {
         ..._withoutAnswer,
         ..._sharks,
       });
-      final stat = await answerableCards.deckStat(
-        _deckId,
-        learningMode: LearningMode.species,
-        nameType: NameType.commonName,
-      );
+      final stat = await answerableCards.deckStat(_species);
       expect(
         (stat.totalCount, stat.uninitializedCount, stat.dueCount),
         (5, 0, 5),
@@ -204,8 +199,8 @@ void main() {
       reviewed(_placeholderFamily, LearningMode.family),
     });
 
-    await review.getFlashCardsForReview(_deckId, _family);
-    await review.initializeNextBatch(_deckId, _family);
+    await review.getFlashCardsForReview(_deckId, _family, _familyModes);
+    await review.initializeNextBatch(_deckId, _family, _familyModes);
 
     expect(
       await stats.getSpeciesIdsByDeckId(_deckId),
@@ -223,12 +218,8 @@ void main() {
       reviewed('discere:species:694', LearningMode.family),
     });
 
-    final stat = await answerableCards.deckStat(
-      _deckId,
-      learningMode: LearningMode.family,
-      nameType: NameType.commonName,
-    );
-    await review.getFlashCardsForReview(_deckId, _family);
+    final stat = await answerableCards.deckStat(_family);
+    await review.getFlashCardsForReview(_deckId, _family, _familyModes);
 
     expect(
       (stat.totalCount, stat.uninitializedCount, stat.dueCount),
@@ -254,12 +245,8 @@ void main() {
       whereArgs: ['discere:genus:5106'],
     );
 
-    final stat = await answerableCards.deckStat(
-      _deckId,
-      learningMode: LearningMode.family,
-      nameType: NameType.commonName,
-    );
-    await review.getFlashCardsForReview(_deckId, _family);
+    final stat = await answerableCards.deckStat(_family);
+    await review.getFlashCardsForReview(_deckId, _family, _familyModes);
 
     expect(
       (stat.totalCount, stat.uninitializedCount, stat.dueCount),
@@ -287,7 +274,12 @@ void main() {
   test('batches of one initialize every species with an answer, however '
       'many without one sort first', () async {
     for (var batch = 0; batch < _sharks.length; batch++) {
-      await review.initializeNextBatch(_deckId, _family, batchSize: 1);
+      await review.initializeNextBatch(
+        _deckId,
+        _family,
+        _familyModes,
+        batchSize: 1,
+      );
     }
 
     expect(await initializedIn(LearningMode.family), _sharks);
@@ -315,8 +307,8 @@ void main() {
         _deckId,
         const SubdeckStructure(
           subdecks: [
-            (id: 'l1', name: 'Level 1'),
-            (id: 'l2', name: 'Level 2'),
+            (id: 'l1', name: 'Level 1', learningMode: null),
+            (id: 'l2', name: 'Level 2', learningMode: null),
           ],
           subdeckIdBySpeciesId: {
             greatWhite: 'l1',
@@ -331,18 +323,14 @@ void main() {
 
     test('holds no card: its species are neither initialized, counted nor '
         'handed out, while species in no subdeck are', () async {
-      await review.initializeNextBatch(_deckId, _species);
-      await review.getFlashCardsForReview(_deckId, _species);
+      await review.initializeNextBatch(_deckId, _species, _speciesModes);
+      await review.getFlashCardsForReview(_deckId, _species, _speciesModes);
 
       expect(await initializedIn(LearningMode.species), {
         greatWhite,
         ..._withoutAnswer,
       });
-      final stat = await answerableCards.deckStat(
-        _deckId,
-        learningMode: LearningMode.species,
-        nameType: NameType.commonName,
-      );
+      final stat = await answerableCards.deckStat(_species);
       expect(
         (stat.totalCount, stat.uninitializedCount, stat.dueCount),
         (3, 0, 3),
@@ -354,10 +342,10 @@ void main() {
 
     test('adds to the species without an answer in family mode', () async {
       expect(
-        await answerableCards.speciesWithoutCard(_deckId, LearningMode.family),
+        await answerableCards.speciesWithoutCard(_deckId, _familyModes),
         {...switchedOff, ..._withoutAnswer},
       );
-      await review.initializeNextBatch(_deckId, _family);
+      await review.initializeNextBatch(_deckId, _family, _familyModes);
       expect(await initializedIn(LearningMode.family), {greatWhite});
     });
 
@@ -367,8 +355,8 @@ void main() {
         reviewed('discere:species:834', LearningMode.species),
       });
 
-      await review.initializeNextBatch(_deckId, _species);
-      await review.getFlashCardsForReview(_deckId, _species);
+      await review.initializeNextBatch(_deckId, _species, _speciesModes);
+      await review.getFlashCardsForReview(_deckId, _species, _speciesModes);
       final kept = await rowOf('discere:species:834', LearningMode.species);
       expect(kept!.nextReviewDate, DateTime(2026, 9, 3));
       expect((kept.stability, kept.difficulty), (4.2, 5.1));
@@ -379,11 +367,7 @@ void main() {
       );
 
       await subdecks.setActiveSubdecks(_deckId, {'l1', 'l2'});
-      final stat = await answerableCards.deckStat(
-        _deckId,
-        learningMode: LearningMode.species,
-        nameType: NameType.commonName,
-      );
+      final stat = await answerableCards.deckStat(_species);
       // The three initialized above, and the reviewed one, due again.
       expect(
         (stat.totalCount, stat.uninitializedCount, stat.dueCount),
@@ -407,6 +391,79 @@ void main() {
         greatWhite,
         ..._withoutAnswer,
       });
+    });
+  });
+  /// A family deck whose "corals" subdeck asks by genus: the great white and
+  /// the blue shark asked by family, the hammerhead and both species without
+  /// a family answer by genus — every species has an answer in its mode.
+  group('a subdeck in another mode', () {
+    const greatWhite = 'discere:species:694';
+    const hammerhead = 'discere:species:847';
+    const corals = {hammerhead, ..._withoutAnswer};
+
+    setUp(() async {
+      await subdecks.writeStructure(
+        _deckId,
+        SubdeckStructure(
+          subdecks: const [
+            (id: 'corals', name: 'Corals', learningMode: LearningMode.genus),
+          ],
+          subdeckIdBySpeciesId: {for (final id in corals) id: 'corals'},
+          subdeckIdByUnresolvedName: const {},
+        ),
+      );
+    });
+
+    test('asks its species in its mode, the others in the deck\'s', () async {
+      final modes = await answerableCards.learningModesOf(_family);
+
+      expect(modes.speciesIn(LearningMode.genus, _sharks), {hammerhead});
+      expect(modes.modeOf(greatWhite), LearningMode.family);
+      expect(modes.modeOf(_noFamily), LearningMode.genus);
+    });
+
+    test('a species is a card when it has an answer in its own mode, '
+        'whatever the deck\'s', () async {
+      final modes = await answerableCards.learningModesOf(_family);
+
+      expect(await answerableCards.speciesWithoutCard(_deckId, modes), isEmpty);
+    });
+
+    test('a species without an answer in its subdeck\'s mode is no card, '
+        'though it has one in the deck\'s', () async {
+      await subdecks.writeStructure(
+        _deckId,
+        const SubdeckStructure(
+          subdecks: [
+            (id: 'odd', name: 'Odd', learningMode: LearningMode.family),
+          ],
+          subdeckIdBySpeciesId: {_placeholderFamily: 'odd'},
+          subdeckIdByUnresolvedName: {},
+        ),
+      );
+      final modes = await answerableCards.learningModesOf(_species);
+
+      expect(await answerableCards.speciesWithoutCard(_deckId, modes), {
+        _placeholderFamily,
+      });
+    });
+
+    test('counts each species in its own mode, not the rows its species '
+        'keep of the deck\'s mode', () async {
+      await stats.insertOrUpdateFlashcardStats({
+        reviewed(greatWhite, LearningMode.family),
+        reviewed(_noFamily, LearningMode.genus),
+        // Left from when the deck asked every species by family.
+        reviewed(hammerhead, LearningMode.family),
+        reviewed(_placeholderFamily, LearningMode.family),
+      });
+
+      final stat = await answerableCards.deckStat(_family);
+
+      expect(
+        (stat.totalCount, stat.uninitializedCount, stat.dueCount),
+        (5, 3, 2),
+      );
     });
   });
 }

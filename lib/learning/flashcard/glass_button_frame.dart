@@ -1,7 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
-/// The round, dark, translucent backdrop of the flashcard's buttons that sit
-/// over an image, so they stay readable on any photo.
+/// The dark, translucent glass of the flashcard's controls that sit over an
+/// image, so they stay readable on any photo, light or dark. Every such
+/// control takes it from here in its own [shape].
+ShapeDecoration flashcardGlassDecoration(OutlinedBorder shape) {
+  return ShapeDecoration(
+    color: Colors.black.withValues(alpha: 0.35),
+    shape: shape.copyWith(
+      side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+    ),
+  );
+}
+
+/// The round glass backdrop ([flashcardGlassDecoration]) of the flashcard's
+/// buttons that sit over an image.
 class GlassButtonFrame extends StatelessWidget {
   final Widget child;
 
@@ -10,11 +22,7 @@ class GlassButtonFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.35),
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-      ),
+      decoration: flashcardGlassDecoration(const CircleBorder()),
       child: child,
     );
   }

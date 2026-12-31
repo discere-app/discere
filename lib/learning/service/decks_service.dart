@@ -448,11 +448,7 @@ class DecksService extends ChangeNotifier {
       // combination's rows, so rendering the list does not have to write the
       // rows first. Seeding them belongs to the paths that need the rows
       // themselves — sourcing due cards and initializing a batch.
-      DeckStat deckStat = await _answerableCards.deckStat(
-        deck.id!,
-        learningMode: learningMode,
-        nameType: nameType,
-      );
+      DeckStat deckStat = await _answerableCards.deckStat(config);
       viewModels.add(
         DeckViewModel(
           stored: deck,

@@ -12,9 +12,11 @@ import 'package:discere/learning/flashcard/service/multiple_choice_distractor_po
 import 'package:discere/learning/flashcard/service/taxonomy_distractor_pools.dart';
 import 'package:discere/learning/model/base_deck.dart';
 import 'package:discere/learning/model/deck_config.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/learning_mode.dart';
 import 'package:discere/learning/model/name_type.dart';
 import 'package:discere/learning/model/review_mode.dart';
+import 'package:discere/learning/model/subdeck.dart';
 import 'package:discere/learning/service/flashcard_service.dart';
 import 'package:discere/shared/model/language.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,6 +68,7 @@ class _TestSessionService extends Fake implements DeckSessionService {
     String speciesId,
     String deckId,
     DeckConfig config,
+    DeckLearningModes learningModes,
   ) async {
     previewRequests.add(speciesId);
     configsReceived.add(config);
@@ -165,7 +168,11 @@ DeckSessionData _sessionData({
   List<String>? distractorNames,
   MultipleChoiceDistractorPoolService? poolService,
   List<Species>? deckSpecies,
+  DeckLearningModes learningModes = const DeckLearningModes.uniform(
+    LearningMode.species,
+  ),
 }) => DeckSessionData(
+  learningModes: learningModes,
   reviewableCards: reviewableCards,
   isWaitingForImages: isWaitingForImages,
   awaitingImageCards: awaitingImageCards,
@@ -181,7 +188,7 @@ DeckSessionData _sessionData({
                 for (final card in [...reviewableCards, ...awaitingImageCards])
                   card.species,
               ],
-          learningMode: LearningMode.species,
+          learningModes: learningModes,
           nameType: NameType.commonName,
           language: Language.en,
         ),
@@ -237,6 +244,33 @@ void main() {
     expect(sessionService.configsReceived, hasLength(2));
     expect(sessionService.configsReceived, everyElement(same(config)));
     expect(controller.config, same(config));
+  });
+
+  test('names each card in the mode its species is asked in', () async {
+    final controller = _controller(
+      data: _sessionData(
+        reviewableCards: [_card('a'), _card('b')],
+        learningModes: DeckLearningModes.of(
+          LearningMode.species,
+          subdecks: const [
+            Subdeck(
+              deckId: 'deck-1',
+              id: 'corals',
+              name: 'Corals',
+              sortOrder: 0,
+              isActive: true,
+              learningMode: LearningMode.genus,
+            ),
+          ],
+          subdeckIdBySpeciesId: const {'b': 'corals'},
+        ),
+      ),
+    );
+
+    await controller.load();
+
+    expect(controller.primaryNameFor(controller.cards[0].species), 'Name a');
+    expect(controller.primaryNameFor(controller.cards[1].species), 'Genus');
   });
 
   test('reports the loaded cards and settles on ready', () async {

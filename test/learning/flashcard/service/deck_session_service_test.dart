@@ -11,16 +11,19 @@ import 'package:discere/learning/flashcard/service/fsrs_service.dart';
 import 'package:discere/learning/flashcard/service/multiple_choice_distractor_pool_service.dart';
 import 'package:discere/learning/model/base_deck.dart';
 import 'package:discere/learning/model/deck_config.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/flashcard_stat.dart';
 import 'package:discere/learning/model/learning_mode.dart';
 import 'package:discere/learning/model/name_type.dart';
 import 'package:discere/learning/model/review_mode.dart';
+import 'package:discere/learning/model/subdeck.dart';
 import 'package:discere/shared/model/language.dart';
 import 'package:discere/shared/persistence/user_data_writes.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
 import '../../../mocks.mocks.dart';
+import '../../../support/answerable_cards_in_deck_mode.dart';
 
 /// Records which species a pool was actually built for, so a test can say
 /// whether loading a session built any pools at all.
@@ -117,7 +120,7 @@ void main() {
   setUp(() {
     flashcardReviewService = MockFlashcardReviewService();
     decksService = MockDecksService();
-    answerableCards = MockAnswerableCardsService();
+    answerableCards = answerableCardsInDeckMode();
   });
 
   DeckSessionService buildService({
@@ -141,7 +144,7 @@ void main() {
   group('loadSessionData', () {
     test('skips distractor pool computation in flip mode', () async {
       when(
-        flashcardReviewService.getFlashCardsForReview('deck-1', any),
+        flashcardReviewService.getFlashCardsForReview('deck-1', any, any),
       ).thenAnswer((_) async => [_card('sp1')]);
 
       final service = buildService(
@@ -165,7 +168,7 @@ void main() {
           decksService.getSpeciesByDeckId('deck-1'),
         ).thenAnswer((_) async => deckSpecies);
         when(
-          flashcardReviewService.getFlashCardsForReview('deck-1', any),
+          flashcardReviewService.getFlashCardsForReview('deck-1', any, any),
         ).thenAnswer((_) async => [_card('sp1')]);
         final poolService = _CountingPoolService();
 
@@ -197,7 +200,7 @@ void main() {
     test(
       'hides cards without a local image while image stages are incomplete',
       () async {
-        when(flashcardReviewService.getFlashCardsForReview('deck-1', any)).thenAnswer(
+        when(flashcardReviewService.getFlashCardsForReview('deck-1', any, any)).thenAnswer(
           (_) async => [_card('sp1', hasImage: false), _card('sp2')],
         );
 
@@ -219,7 +222,7 @@ void main() {
     test(
       'reports isWaitingForImages when every due card lacks a local image',
       () async {
-        when(flashcardReviewService.getFlashCardsForReview('deck-1', any)).thenAnswer(
+        when(flashcardReviewService.getFlashCardsForReview('deck-1', any, any)).thenAnswer(
           (_) async => [_card('sp1', hasImage: false)],
         );
 
@@ -243,7 +246,7 @@ void main() {
       'only queries pending common names for species + commonName mode',
       () async {
         when(
-          flashcardReviewService.getFlashCardsForReview('deck-1', any),
+          flashcardReviewService.getFlashCardsForReview('deck-1', any, any),
         ).thenAnswer((_) async => [_card('sp1')]);
 
         final service = buildService(
@@ -273,12 +276,54 @@ void main() {
         expect(genusModeData.pendingCommonNameSpeciesIds, isEmpty);
       },
     );
+
+    test('queries pending common names only for the cards asking for the '
+        'species', () async {
+      const config = DeckConfig(
+        deckId: 'deck-1',
+        learningMode: LearningMode.genus,
+      );
+      when(answerableCards.learningModesOf(config)).thenAnswer(
+        (_) async => DeckLearningModes.of(
+          LearningMode.genus,
+          subdecks: const [
+            Subdeck(
+              deckId: 'deck-1',
+              id: 'by-species',
+              name: 'By species',
+              sortOrder: 0,
+              isActive: true,
+              learningMode: LearningMode.species,
+            ),
+          ],
+          subdeckIdBySpeciesId: const {'sp2': 'by-species'},
+        ),
+      );
+      when(
+        flashcardReviewService.getFlashCardsForReview('deck-1', any, any),
+      ).thenAnswer((_) async => [_card('sp1'), _card('sp2')]);
+
+      final service = buildService(
+        enrichmentQueueService: FakeEnrichmentQueueService(
+          pendingCommonNames: {'sp1', 'sp2'},
+        ),
+      );
+      final data = await service.loadSessionData(deck: _deck(), config: config);
+
+      expect(data.pendingCommonNameSpeciesIds, {'sp2'});
+    });
   });
 
   group('gradeCard', () {
     test('requeues cards still in learning/relearning', () async {
       when(
-        flashcardReviewService.reviewCard('sp1', 'deck-1', any, ReviewGrade.again),
+        flashcardReviewService.reviewCard(
+          'sp1',
+          'deck-1',
+          any,
+          any,
+          ReviewGrade.again,
+        ),
       ).thenAnswer(
         (_) async => FlashcardStat(
           speciesId: 'sp1',
@@ -294,6 +339,7 @@ void main() {
         speciesId: 'sp1',
         deckId: 'deck-1',
         config: const DeckConfig(deckId: 'deck-1'),
+        learningModes: const DeckLearningModes.uniform(LearningMode.species),
         grade: ReviewGrade.again,
       );
 
@@ -303,7 +349,13 @@ void main() {
 
     test('does not requeue a card back in normal review', () async {
       when(
-        flashcardReviewService.reviewCard('sp1', 'deck-1', any, ReviewGrade.good),
+        flashcardReviewService.reviewCard(
+          'sp1',
+          'deck-1',
+          any,
+          any,
+          ReviewGrade.good,
+        ),
       ).thenAnswer(
         (_) async => FlashcardStat(
           speciesId: 'sp1',
@@ -319,6 +371,7 @@ void main() {
         speciesId: 'sp1',
         deckId: 'deck-1',
         config: const DeckConfig(deckId: 'deck-1'),
+        learningModes: const DeckLearningModes.uniform(LearningMode.species),
         grade: ReviewGrade.good,
       );
 

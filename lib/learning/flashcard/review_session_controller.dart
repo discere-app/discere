@@ -9,7 +9,7 @@ import 'package:discere/learning/flashcard/service/fsrs_service.dart';
 import 'package:discere/learning/flashcard/service/taxonomy_distractor_pools.dart';
 import 'package:discere/learning/model/base_deck.dart';
 import 'package:discere/learning/model/deck_config.dart';
-import 'package:discere/learning/model/learning_mode.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/name_type.dart';
 import 'package:discere/learning/model/review_mode.dart';
 import 'package:discere/learning/service/flashcard_service.dart';
@@ -22,7 +22,7 @@ enum ReviewSessionStatus { loading, ready, failed }
 
 /// The state of one review session: which cards it holds, which one is
 /// showing, the answer options and interval previews that belong to it, and
-/// the deck configuration all three are derived from.
+/// the deck configuration and learning modes all three are derived from.
 ///
 /// It exists so the page never has to mirror session state out of a
 /// `FutureBuilder` snapshot during `build()` — the cards live here, `build()`
@@ -70,6 +70,12 @@ class ReviewSessionController extends ChangeNotifier {
   /// working from different reads of it. Defaults until the first load, for
   /// the same reason the cards start out empty.
   DeckConfig _config;
+
+  /// The learning mode each species is asked in, read along with [_config]
+  /// and kept for the same reason.
+  DeckLearningModes _learningModes = const DeckLearningModes.uniform(
+    DeckConfig.defaultLearningMode,
+  );
   TaxonomyDistractorPools? _distractorPools;
   List<SpeciesWithLocalImages> _awaitingImageCards = [];
   bool _isWaitingForImages = false;
@@ -86,7 +92,8 @@ class ReviewSessionController extends ChangeNotifier {
   int get currentIndex => _currentIndex;
   List<MultipleChoiceOption> get options => _options;
   Map<ReviewGrade, String> get previews => _previews;
-  LearningMode get learningMode => _config.learningMode;
+  /// What each card of this session asks for — its species' learning mode.
+  DeckLearningModes get learningModes => _learningModes;
   NameType get nameType => _config.nameType;
   bool get hasCards => _cards.isNotEmpty;
   SpeciesWithLocalImages get currentCard => _cards[_currentIndex];
@@ -135,7 +142,7 @@ class ReviewSessionController extends ChangeNotifier {
       .present(
         species,
         _deck.language,
-        learningMode: _config.learningMode,
+        learningMode: _learningModes.modeOf(species.id),
         nameType: _config.nameType,
       )
       .identity
@@ -159,6 +166,7 @@ class ReviewSessionController extends ChangeNotifier {
         deck: _deck,
         config: _config,
       );
+      _learningModes = data.learningModes;
       _cards = data.reviewableCards;
       _distractorPools = data.distractorPools;
       _isWaitingForImages = data.isWaitingForImages;
@@ -203,6 +211,7 @@ class ReviewSessionController extends ChangeNotifier {
       speciesId: currentCard.species.id,
       deckId: _deck.id!,
       config: _config,
+      learningModes: _learningModes,
       grade: grade,
     );
     if (_isDisposed) return;
@@ -218,12 +227,14 @@ class ReviewSessionController extends ChangeNotifier {
   }
 
   /// Activates the next batch of new cards for this deck, on this session's
-  /// configuration. Here rather than on the page, so no caller has to hand the
-  /// session's own configuration back to the service for it.
+  /// configuration and learning modes. Here rather than on the page, so no
+  /// caller has to hand the session's own configuration back to the service
+  /// for it.
   Future<void> initializeNextBatch({int batchSize = 10}) =>
       _sessionService.initializeNextBatch(
         _deck.id!,
         _config,
+        _learningModes,
         batchSize: batchSize,
       );
 
@@ -233,6 +244,7 @@ class ReviewSessionController extends ChangeNotifier {
       currentCard.species.id,
       _deck.id!,
       _config,
+      _learningModes,
     );
     if (_isDisposed) return;
     _previews = previews;

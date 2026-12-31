@@ -71,9 +71,11 @@ class FlashcardStatModeRepository {
   }
 
   /// The review date of every initialized row, across all decks, that
-  /// belongs to its deck's active learning mode and name type — the rows a
-  /// reminder can be about. A deck without a configuration row counts in the
-  /// defaults `deck_config` would give it.
+  /// belongs to its deck's active name type and to the learning mode its
+  /// species is asked in — the rows a reminder can be about. That mode is the
+  /// one of the species' subdeck where a switched-on subdeck sets one, and
+  /// the deck's otherwise (as `DeckLearningModes` has it). A deck without a
+  /// configuration row counts in the defaults `deck_config` would give it.
   Future<
     List<
       ({
@@ -90,9 +92,17 @@ class FlashcardStatModeRepository {
       SELECT s.deck_id, s.species_id, s.learning_mode, s.next_review_date
       FROM flashcard_stats s
       LEFT JOIN deck_config c ON c.deck_id = s.deck_id
+      LEFT JOIN deck_subdeck_species m
+        ON m.deck_id = s.deck_id AND m.species_id = s.species_id
+      LEFT JOIN deck_subdecks d
+        ON d.deck_id = m.deck_id AND d.subdeck_id = m.subdeck_id
+          AND d.is_active = 1
       WHERE s.next_review_date IS NOT NULL
-        AND s.learning_mode =
-          COALESCE(c.learning_mode, '${LearningMode.species.storageValue}')
+        AND s.learning_mode = COALESCE(
+          d.learning_mode,
+          c.learning_mode,
+          '${LearningMode.species.storageValue}'
+        )
         AND s.name_type =
           COALESCE(c.name_type, '${NameType.commonName.storageValue}')
     ''');

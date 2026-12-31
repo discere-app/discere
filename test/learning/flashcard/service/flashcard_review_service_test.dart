@@ -5,8 +5,10 @@ import 'package:discere/catalog/model/species_with_local_images.dart';
 import 'package:discere/learning/flashcard/service/flashcard_review_service.dart';
 import 'package:discere/learning/flashcard/service/fsrs_service.dart';
 import 'package:discere/learning/model/deck_config.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/flashcard_stat.dart';
 import 'package:discere/learning/model/learning_mode.dart';
+import 'package:discere/learning/model/subdeck.dart';
 import 'package:discere/learning/service/answerable_cards_service.dart';
 import 'package:discere/shared/model/language.dart';
 import 'package:discere/shared/persistence/user_data_writes.dart';
@@ -71,6 +73,30 @@ FlashcardStat makeStat({
 /// The service no longer looks it up, so the tests pass it the same way the
 /// session does.
 const config = DeckConfig(deckId: 'deck1');
+
+/// The learning modes a session reads along with [config].
+const modes = DeckLearningModes.uniform(LearningMode.species);
+
+/// A family deck whose `corals` subdeck asks its species, `coral` and
+/// `coral-2`, by genus.
+final reefModes = DeckLearningModes.of(
+  LearningMode.family,
+  subdecks: const [
+    Subdeck(
+      deckId: 'deck1',
+      id: 'corals',
+      name: 'Corals',
+      sortOrder: 0,
+      isActive: true,
+      learningMode: LearningMode.genus,
+    ),
+  ],
+  subdeckIdBySpeciesId: const {'coral': 'corals', 'coral-2': 'corals'},
+);
+const reefConfig = DeckConfig(
+  deckId: 'deck1',
+  learningMode: LearningMode.family,
+);
 
 void main() {
   late MockSpeciesMediaService mockSpeciesMediaService;
@@ -139,7 +165,7 @@ void main() {
         ),
       ).thenAnswer((_) async => {});
 
-      await service.initializeNextBatch('deck1', config);
+      await service.initializeNextBatch('deck1', config, modes);
 
       verify(
         mockModeStats.getUninitializedStats(
@@ -175,7 +201,7 @@ void main() {
       });
 
       final before = DateTime.now().subtract(const Duration(seconds: 1));
-      await service.initializeNextBatch('deck1', config);
+      await service.initializeNextBatch('deck1', config, modes);
       final after = DateTime.now().add(const Duration(seconds: 1));
 
       expect(
@@ -208,7 +234,7 @@ void main() {
         return Future.value();
       });
 
-      await service.initializeNextBatch('deck1', config);
+      await service.initializeNextBatch('deck1', config, modes);
 
       expect(persisted, hasLength(1));
       expect(persisted!.single.speciesId, 'sp1');
@@ -226,7 +252,12 @@ void main() {
         ),
       ).thenAnswer((_) async => {});
 
-      await service.initializeNextBatch('deck1', config, batchSize: 5);
+      await service.initializeNextBatch(
+        'deck1',
+        config,
+        modes,
+        batchSize: 5,
+      );
 
       verify(
         mockModeStats.getUninitializedStats(
@@ -250,7 +281,11 @@ void main() {
           mockFlashcardStatRepo.getFlashcardStatsForReview(any, any),
         ).thenAnswer((_) async => []);
 
-        final result = await service.getFlashCardsForReview('deck1', config);
+        final result = await service.getFlashCardsForReview(
+          'deck1',
+          config,
+          modes,
+        );
 
         expect(result, isEmpty);
       },
@@ -261,7 +296,11 @@ void main() {
         mockFlashcardStatRepo.getFlashcardStatsForReview(any, any),
       ).thenAnswer((_) async => []);
 
-      final result = await service.getFlashCardsForReview('deck1', config);
+      final result = await service.getFlashCardsForReview(
+        'deck1',
+        config,
+        modes,
+      );
 
       expect(result, isEmpty);
       verifyNever(
@@ -284,7 +323,11 @@ void main() {
           (_) async => [makeStat(speciesId: 'sp1'), makeStat(speciesId: 'sp2')],
         );
 
-        final cards = await service.getFlashCardsForReview('deck1', config);
+        final cards = await service.getFlashCardsForReview(
+          'deck1',
+          config,
+          modes,
+        );
 
         // Order is deliberately not asserted: a review session shuffles.
         expect(cards.map((card) => card.species.id).toSet(), {'sp1', 'sp2'});
@@ -310,7 +353,7 @@ void main() {
               for (var i = 0; i < count; i++) makeStat(speciesId: 'sp$i'),
             ],
           );
-          await service.getFlashCardsForReview('deck1', config);
+          await service.getFlashCardsForReview('deck1', config, modes);
         }
 
         await loadDueCards(1);
@@ -472,7 +515,7 @@ void main() {
         captured = (inv.positionalArguments[0] as Set<FlashcardStat>).first;
       });
 
-      await service.reviewCard('sp1', 'deck1', config, grade);
+      await service.reviewCard('sp1', 'deck1', config, modes, grade);
       return captured!;
     }
 
@@ -509,7 +552,7 @@ void main() {
           mockFlashcardStatRepo.getFlashcardStat(any, any),
         ).thenAnswer((_) async => null);
 
-        await service.reviewCard('sp1', 'deck1', config, grade);
+        await service.reviewCard('sp1', 'deck1', config, modes, grade);
 
         verify(
           mockFlashcardStatRepo.insertOrUpdateFlashcardStats(any),
@@ -536,7 +579,7 @@ void main() {
         return Future.value();
       });
 
-      await service.reviewCard('sp1', 'deck1', config, ReviewGrade.good);
+      await service.reviewCard('sp1', 'deck1', config, modes, ReviewGrade.good);
 
       expect(captured!.stability, greaterThan(5.0));
       expect(captured!.lastReviewDate, isNotNull);
@@ -564,7 +607,13 @@ void main() {
           return Future.value();
         });
 
-        await service.reviewCard('sp1', 'deck1', config, ReviewGrade.good);
+        await service.reviewCard(
+          'sp1',
+          'deck1',
+          config,
+          modes,
+          ReviewGrade.good,
+        );
 
         expect(captured!.lastReviewDate, isNotNull);
       },
@@ -582,6 +631,7 @@ void main() {
         deckId: 'deck1',
         learningMode: LearningMode.family,
       );
+      const familyModes = DeckLearningModes.uniform(LearningMode.family);
 
       test(
         'reviewCard loads and persists the family-mode stat, not the '
@@ -602,7 +652,13 @@ void main() {
             captured = (inv.positionalArguments[0] as Set<FlashcardStat>).first;
           });
 
-          await service.reviewCard('sp1', 'deck1', familyConfig, ReviewGrade.good);
+          await service.reviewCard(
+            'sp1',
+            'deck1',
+            familyConfig,
+            familyModes,
+            ReviewGrade.good,
+          );
 
           expect(captured!.learningMode, LearningMode.family);
           verify(
@@ -650,7 +706,13 @@ void main() {
             captured = (inv.positionalArguments[0] as Set<FlashcardStat>).first;
           });
 
-          await service.reviewCard('sp1', 'deck1', familyConfig, ReviewGrade.good);
+          await service.reviewCard(
+            'sp1',
+            'deck1',
+            familyConfig,
+            familyModes,
+            ReviewGrade.good,
+          );
 
           expect(captured!.learningMode, LearningMode.family);
           expect(captured!.stability, greaterThan(8.0));
@@ -668,7 +730,12 @@ void main() {
             ),
           ).thenAnswer((_) async => null);
 
-          await service.getPreviewIntervals('sp1', 'deck1', familyConfig);
+          await service.getPreviewIntervals(
+            'sp1',
+            'deck1',
+            familyConfig,
+            familyModes,
+          );
 
           verify(
             mockFlashcardStatRepo.getFlashcardStat(
@@ -681,4 +748,145 @@ void main() {
       );
     },
   );
+  // ── a deck asking its species in more than one mode ─────────────────────
+
+  group('FlashcardReviewService in a deck whose subdeck asks another mode', () {
+    FlashcardStat row(String speciesId, LearningMode mode) => FlashcardStat(
+      speciesId: speciesId,
+      deckId: 'deck1',
+      learningMode: mode,
+      nextReviewDate: DateTime(2020),
+    );
+
+    test('hands out each due species once, and only for the mode it is '
+        'asked in', () async {
+      when(
+        mockFlashcardStatRepo.getFlashcardStatsForReview(
+          'deck1',
+          any,
+          LearningMode.family,
+          any,
+        ),
+      ).thenAnswer(
+        (_) async => [
+          row('fish', LearningMode.family),
+          // Rows the corals keep from being asked by family.
+          row('coral', LearningMode.family),
+          row('coral-2', LearningMode.family),
+        ],
+      );
+      when(
+        mockFlashcardStatRepo.getFlashcardStatsForReview(
+          'deck1',
+          any,
+          LearningMode.genus,
+          any,
+        ),
+      ).thenAnswer((_) async => [row('coral', LearningMode.genus)]);
+
+      await service.getFlashCardsForReview('deck1', reefConfig, reefModes);
+
+      verify(
+        mockSpeciesMediaService.resolveAllFromCache({'fish', 'coral'}),
+      ).called(1);
+    });
+
+    test('initializes one batch across both modes, each species in its own, '
+        'a mode with fewer cards leaving its share to the other', () async {
+      const fish = {'fish-1', 'fish-2', 'fish-3', 'fish-4', 'fish-5', 'fish-6'};
+      when(mockFlashcardStatRepo.getSpeciesIdsByDeckId('deck1')).thenAnswer(
+        (_) async => {...fish, 'coral', 'coral-2'},
+      );
+      final excludedByMode = <LearningMode, Set<String>>{};
+      when(
+        mockModeStats.getUninitializedStats(
+          'deck1',
+          any,
+          any,
+          limit: anyNamed('limit'),
+          excludedSpeciesIds: anyNamed('excludedSpeciesIds'),
+        ),
+      ).thenAnswer((invocation) async {
+        final mode = invocation.positionalArguments[1] as LearningMode;
+        excludedByMode[mode] =
+            invocation.namedArguments[#excludedSpeciesIds] as Set<String>;
+        // More fish than the batch holds; of the corals, only one is still
+        // uninitialized.
+        final candidates = mode == LearningMode.family ? fish : {'coral'};
+        return {
+          for (final id in candidates.take(
+            invocation.namedArguments[#limit] as int,
+          ))
+            FlashcardStat(speciesId: id, deckId: 'deck1', learningMode: mode),
+        };
+      });
+      Set<FlashcardStat>? persisted;
+      when(mockFlashcardStatRepo.insertOrUpdateFlashcardStats(any)).thenAnswer((
+        invocation,
+      ) async {
+        persisted = invocation.positionalArguments[0] as Set<FlashcardStat>;
+      });
+
+      await service.initializeNextBatch(
+        'deck1',
+        reefConfig,
+        reefModes,
+        batchSize: 4,
+      );
+
+      final batch = persisted!.map(
+        (stat) => (stat.speciesId, stat.learningMode),
+      );
+      expect(batch, contains(('coral', LearningMode.genus)));
+      expect(batch, hasLength(4));
+      expect(
+        batch.where((card) => card.$2 == LearningMode.family),
+        hasLength(3),
+      );
+      expect(excludedByMode[LearningMode.family], {'coral', 'coral-2'});
+      expect(excludedByMode[LearningMode.genus], fish);
+    });
+
+    test('reviewCard grades the row of the mode the species is asked in, not '
+        'the deck\'s', () async {
+      FlashcardStat? captured;
+      when(mockFlashcardStatRepo.insertOrUpdateFlashcardStats(any)).thenAnswer((
+        invocation,
+      ) async {
+        captured =
+            (invocation.positionalArguments[0] as Set<FlashcardStat>).single;
+      });
+
+      await service.reviewCard(
+        'coral',
+        'deck1',
+        reefConfig,
+        reefModes,
+        ReviewGrade.good,
+      );
+
+      expect((captured!.speciesId, captured!.learningMode), (
+        'coral',
+        LearningMode.genus,
+      ));
+    });
+
+    test('getPreviewIntervals reads the row reviewCard would grade', () async {
+      await service.getPreviewIntervals(
+        'coral',
+        'deck1',
+        reefConfig,
+        reefModes,
+      );
+
+      verify(
+        mockFlashcardStatRepo.getFlashcardStat(
+          'coral',
+          'deck1',
+          LearningMode.genus,
+          any,
+        ),
+      ).called(1);
+    });
+  });
 }
