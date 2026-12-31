@@ -280,7 +280,10 @@ class DeckMergeService {
     final stored = await _subdecks.getSubdecks(target.id!);
     return (
       speciesIds: speciesByDeckId[target.id] ?? const <String>{},
-      subdecks: [for (final s in stored) (id: s.id, name: s.name)],
+      subdecks: [
+        for (final s in stored)
+          (id: s.id, name: s.name, learningMode: s.learningMode),
+      ],
       subdeckIdBySpeciesId: await _subdecks.getSubdeckIdBySpeciesId(
         target.id!,
       ),

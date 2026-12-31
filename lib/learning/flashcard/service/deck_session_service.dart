@@ -7,6 +7,7 @@ import 'package:discere/learning/flashcard/service/multiple_choice_distractor_po
 import 'package:discere/learning/flashcard/service/taxonomy_distractor_pools.dart';
 import 'package:discere/learning/model/base_deck.dart';
 import 'package:discere/learning/model/deck_config.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/flashcard_stat.dart';
 import 'package:discere/learning/model/learning_mode.dart';
 import 'package:discere/learning/model/name_type.dart';
@@ -17,10 +18,15 @@ import 'package:discere/shared/persistence/user_data_writes.dart';
 
 /// Everything [DeckSessionService.loadSessionData] fetches to (re)start a
 /// review session for a given [DeckConfig] — bundles several independent
-/// async lookups (deck species, due cards, image-wait state,
+/// async lookups (learning modes, deck species, due cards, image-wait state,
 /// pending-common-name state) that [DeckPageState] previously performed
 /// directly, one after another, into a single call.
 class DeckSessionData {
+  /// The learning mode each species of the deck is asked in, read alongside
+  /// the [DeckConfig] the session was loaded for — what every later call on
+  /// this same session takes with it.
+  final DeckLearningModes learningModes;
+
   final List<SpeciesWithLocalImages> reviewableCards;
   final bool isWaitingForImages;
   final List<SpeciesWithLocalImages> awaitingImageCards;
@@ -33,6 +39,7 @@ class DeckSessionData {
   final TaxonomyDistractorPools? distractorPools;
 
   const DeckSessionData({
+    required this.learningModes,
     required this.reviewableCards,
     required this.isWaitingForImages,
     required this.awaitingImageCards,
@@ -91,12 +98,13 @@ class DeckSessionService {
     required BaseDeck deck,
     required DeckConfig config,
   }) async {
+    final learningModes = await _answerableCards.learningModesOf(config);
     TaxonomyDistractorPools? distractorPools;
     if (config.reviewMode == ReviewMode.multipleChoice) {
       distractorPools = TaxonomyDistractorPools(
         poolService: _distractorPoolService,
         deckSpecies: await _decksService.getSpeciesByDeckId(deck.id!),
-        learningMode: config.learningMode,
+        learningModes: learningModes,
         nameType: config.nameType,
         language: deck.language,
       );
@@ -105,6 +113,7 @@ class DeckSessionService {
     final rawCards = await _flashcardReviewService.getFlashCardsForReview(
       deck.id!,
       config,
+      learningModes,
     );
     final imageStagesComplete = _enrichmentQueueService
         .deckInfo(deck.id!)
@@ -118,15 +127,19 @@ class DeckSessionService {
         ? rawCards
         : const <SpeciesWithLocalImages>[];
 
-    final pendingCommonNameSpeciesIds =
-        config.learningMode == LearningMode.species &&
-            config.nameType == NameType.commonName
+    // Only a card asking for the species shows the species' common name,
+    // the one name enrichment may still change.
+    final pendingCommonNameSpeciesIds = config.nameType == NameType.commonName
         ? await _enrichmentQueueService.pendingCommonNameSpeciesIds(
-            reviewableCards.map((card) => card.species.id).toSet(),
+            learningModes.speciesIn(
+              LearningMode.species,
+              reviewableCards.map((card) => card.species.id),
+            ),
           )
         : const <String>{};
 
     return DeckSessionData(
+      learningModes: learningModes,
       reviewableCards: reviewableCards,
       isWaitingForImages: isWaitingForImages,
       awaitingImageCards: awaitingImageCards,
@@ -139,12 +152,14 @@ class DeckSessionService {
     required String speciesId,
     required String deckId,
     required DeckConfig config,
+    required DeckLearningModes learningModes,
     required ReviewGrade grade,
   }) async {
     final stat = await _flashcardReviewService.reviewCard(
       speciesId,
       deckId,
       config,
+      learningModes,
       grade,
     );
     return CardGradeResult(
@@ -196,11 +211,13 @@ class DeckSessionService {
 
   Future<void> initializeNextBatch(
     String deckId,
-    DeckConfig config, {
+    DeckConfig config,
+    DeckLearningModes learningModes, {
     int batchSize = 10,
   }) => _flashcardReviewService.initializeNextBatch(
     deckId,
     config,
+    learningModes,
     batchSize: batchSize,
   );
 
@@ -208,5 +225,11 @@ class DeckSessionService {
     String speciesId,
     String deckId,
     DeckConfig config,
-  ) => _flashcardReviewService.getPreviewIntervals(speciesId, deckId, config);
+    DeckLearningModes learningModes,
+  ) => _flashcardReviewService.getPreviewIntervals(
+    speciesId,
+    deckId,
+    config,
+    learningModes,
+  );
 }

@@ -1,6 +1,8 @@
 import 'package:discere/learning/decks/edit/subdeck_section.dart';
 import 'package:discere/learning/decks/edit/subdeck_target_sheet.dart';
+import 'package:discere/learning/flashcard/asked_rank_badge.dart';
 import 'package:discere/learning/flashcard/flashcard_widget.dart';
+import 'package:discere/learning/model/learning_mode.dart';
 import 'package:discere/learning/service/decks_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,7 +28,28 @@ const _deckJson =
 }
 ''';
 
-Future<void> _importDeck(WidgetTester tester) async {
+/// A family deck whose third subdeck asks by genus — the shape of the reef
+/// decks' corals, with a species of the test fixture standing in for them.
+const _mixedDeckJson =
+    '''
+{
+  "name": "$_deckName",
+  "description": "",
+  "learningMode": "family",
+  "speciesNames": ["Amphiprion ocellaris", "Carcharodon carcharias",
+                   "Rhincodon typus"],
+  "subdecks": [
+    {"id": "reef", "name": "Reef", "speciesNames": ["Amphiprion ocellaris"]},
+    {"id": "corals", "name": "Corals", "learningMode": "genus",
+     "speciesNames": ["Rhincodon typus"]}
+  ]
+}
+''';
+
+Future<void> _importDeck(
+  WidgetTester tester, {
+  String deckJson = _deckJson,
+}) async {
   // Import the deck through the text tab.
   await tester.tap(find.byKey(const ValueKey('main_fab')));
   await safePumpAndSettle(tester);
@@ -43,7 +66,7 @@ Future<void> _importDeck(WidgetTester tester) async {
   await safePumpAndSettle(tester);
   await tester.enterText(
     find.byKey(const ValueKey('import_text_field')),
-    _deckJson,
+    deckJson,
   );
   await tester.tap(find.byKey(const ValueKey('import_text_button')));
   await waitForFinder(
@@ -290,6 +313,43 @@ void main() {
           find.byKey(const Key('no_more_cards_dialog_title')),
           description: 'the session to end after its two cards',
         );
+      },
+      timeout: integrationTestTimeout,
+    );
+    testWidgets(
+      'a subdeck in another mode asks its species in it, in one session with '
+      'the deck\'s',
+      (tester) async {
+        await startApp(
+          tester,
+          notificationService: createMockNotificationService(),
+        );
+        await _importDeck(tester, deckJson: _mixedDeckJson);
+
+        await _openSession(tester);
+        final askedRanks = <String, LearningMode>{};
+        for (var card = 0; card < 3; card++) {
+          await waitForFinder(
+            tester,
+            find.byIcon(Icons.thumb_up_rounded),
+            description: 'card ${card + 1}',
+          );
+          final species = tester
+              .widget<FlashcardWidget>(find.byType(FlashcardWidget))
+              .speciesWithLocalImage
+              .species;
+          askedRanks[species.getBinomialName()] = tester
+              .widget<AskedRankBadge>(find.byType(AskedRankBadge))
+              .learningMode;
+          await tapWhenHitTestable(tester, find.byIcon(Icons.thumb_up_rounded));
+          await safePumpAndSettle(tester);
+        }
+
+        expect(askedRanks, {
+          'Amphiprion ocellaris': LearningMode.family,
+          'Carcharodon carcharias': LearningMode.family,
+          'Rhincodon typus': LearningMode.genus,
+        });
       },
       timeout: integrationTestTimeout,
     );

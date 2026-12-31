@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:discere/catalog/model/species_with_local_images.dart';
+import 'package:discere/learning/flashcard/asked_rank_badge.dart';
+import 'package:discere/learning/flashcard/asked_rank_presenter.dart';
 import 'package:discere/learning/flashcard/flashcard_back_content.dart';
 import 'package:discere/learning/flashcard/flashcard_front.dart';
 import 'package:discere/learning/flashcard/flashcard_multiple_choice_front.dart';
 import 'package:discere/learning/flashcard/flip_swipe_detector.dart';
 import 'package:discere/learning/flashcard/multiple_choice_option.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/learning_mode.dart';
 import 'package:discere/learning/model/name_type.dart';
 import 'package:discere/learning/model/review_mode.dart';
@@ -35,7 +38,11 @@ const double _dragCommitThreshold = 0.3;
 class FlashcardWidget extends StatefulWidget {
   final SpeciesWithLocalImages speciesWithLocalImage;
   final Language language;
-  final LearningMode learningMode;
+
+  /// What each card of the session asks for: this card asks in its
+  /// species' mode, and the front names it where [AskedRankPresenter] says
+  /// the card needs that.
+  final DeckLearningModes learningModes;
   final NameType nameType;
   final ReviewMode reviewMode;
   final List<MultipleChoiceOption> multipleChoiceOptions;
@@ -64,7 +71,7 @@ class FlashcardWidget extends StatefulWidget {
   const FlashcardWidget({
     required this.speciesWithLocalImage,
     required this.language,
-    this.learningMode = LearningMode.species,
+    this.learningModes = const DeckLearningModes.uniform(LearningMode.species),
     this.nameType = NameType.commonName,
     this.reviewMode = ReviewMode.flip,
     this.multipleChoiceOptions = const [],
@@ -133,6 +140,8 @@ class FlashcardWidgetState extends State<FlashcardWidget>
   bool _isLeavingCard = false;
 
   bool get _isMultipleChoice => widget.reviewMode == ReviewMode.multipleChoice;
+
+  String get _speciesId => widget.speciesWithLocalImage.species.id;
 
   FlashcardFlipController get flipController => FlashcardFlipController(
     onTap: _flip,
@@ -303,7 +312,31 @@ class FlashcardWidgetState extends State<FlashcardWidget>
     );
   }
 
+  /// The front, with the rank the card asks for over its top left corner —
+  /// across from the watchlist button, and clear of the photo's own
+  /// controls in every layout. It takes no touch: a tap there does what it
+  /// does on the front beneath it.
   Widget _buildFront() {
+    final front = _buildFrontContent();
+    final askedRank = const AskedRankPresenter().askedRankOf(
+      widget.learningModes,
+      _speciesId,
+    );
+    if (askedRank == null) return front;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        front,
+        Positioned(
+          top: AppSpacing.s12,
+          left: AppSpacing.s12,
+          child: IgnorePointer(child: AskedRankBadge(learningMode: askedRank)),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFrontContent() {
     if (_isMultipleChoice) {
       return FlashcardMultipleChoiceFront(
         speciesWithLocalImages: widget.speciesWithLocalImage,
@@ -333,7 +366,7 @@ class FlashcardWidgetState extends State<FlashcardWidget>
     return FlashcardBackContent(
       speciesWithLocalImages: widget.speciesWithLocalImage,
       language: widget.language,
-      learningMode: widget.learningMode,
+      learningMode: widget.learningModes.modeOf(_speciesId),
       nameType: widget.nameType,
       namesMayStillRefine: widget.namesMayStillRefine,
       watchlistKey: widget.watchlistKey,

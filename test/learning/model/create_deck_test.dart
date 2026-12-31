@@ -144,6 +144,32 @@ void main() {
       expect(deck.subdecks!.map((s) => s.name), ['Level 1']);
       expect(deck.speciesNames, {'Aa aa', 'Cc cc'});
     });
+
+    test('a subdeck keeps its learning mode when made consistent', () {
+      final deck = CreateDeck.fromJson(
+        _deckJson(
+          subdecks: [
+            {
+              'id': 'l1',
+              'name': 'Level 1',
+              'speciesNames': ['Aa aa'],
+            },
+            {
+              'id': 'corals',
+              'name': 'Corals',
+              'speciesNames': ['Aa aa', 'Bb bb'],
+              'learningMode': 'genus',
+            },
+          ],
+        ),
+      );
+
+      expect(deck.subdecks![1].speciesNames, {'Bb bb'});
+      expect(deck.subdecks!.map((s) => s.learningMode), [
+        null,
+        LearningMode.genus,
+      ]);
+    });
   });
 
   group('CreateDeck.toJson', () {

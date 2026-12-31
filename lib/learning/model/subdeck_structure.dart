@@ -1,7 +1,10 @@
 import 'package:discere/learning/model/create_subdeck.dart';
+import 'package:discere/learning/model/learning_mode.dart';
 
-/// One subdeck of a [SubdeckStructure]: its id and name, without species.
-typedef SubdeckHeading = ({String id, String name});
+/// One subdeck of a [SubdeckStructure]: its id, name and learning mode
+/// (`null` for the deck's own), without species.
+typedef SubdeckHeading =
+    ({String id, String name, LearningMode? learningMode});
 
 /// A deck's subdecks with their species looked up: what a deck's JSON says
 /// about its subdecks once its names have been resolved against the local
@@ -53,7 +56,12 @@ class SubdeckStructure {
     }
     return SubdeckStructure(
       subdecks: [
-        for (final subdeck in subdecks) (id: subdeck.id, name: subdeck.name),
+        for (final subdeck in subdecks)
+          (
+            id: subdeck.id,
+            name: subdeck.name,
+            learningMode: subdeck.learningMode,
+          ),
       ],
       subdeckIdBySpeciesId: bySpeciesId,
       subdeckIdByUnresolvedName: byUnresolvedName,

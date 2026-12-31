@@ -4,6 +4,7 @@ import 'package:discere/learning/model/base_deck.dart';
 import 'package:discere/learning/model/create_subdeck.dart';
 import 'package:discere/learning/model/deck_format.dart';
 import 'package:discere/learning/model/learning_mode.dart';
+import 'package:discere/learning/model/learning_settings_json.dart';
 import 'package:discere/learning/model/name_type.dart';
 import 'package:discere/learning/model/review_mode.dart';
 import 'package:discere/shared/model/language.dart';
@@ -42,18 +43,27 @@ class CreateDeck extends BaseDeck {
   /// The learning mode a deck imported from this one starts with — written
   /// from the sharer's deck config, ignored by a catalog update, as after
   /// the import the setting is the user's. `null` where the deck sets none.
-  @JsonKey(fromJson: _learningModeFromJson, toJson: _learningModeToJson)
+  @JsonKey(
+    fromJson: LearningSettingsJson.learningModeFromJson,
+    toJson: LearningSettingsJson.learningModeToJson,
+  )
   final LearningMode? learningMode;
 
   /// The name type a deck imported from this one starts with, like
   /// [learningMode].
-  @JsonKey(fromJson: _nameTypeFromJson, toJson: _nameTypeToJson)
+  @JsonKey(
+    fromJson: LearningSettingsJson.nameTypeFromJson,
+    toJson: LearningSettingsJson.nameTypeToJson,
+  )
   final NameType? nameType;
 
   /// The review mode a deck imported from this one starts with, like
   /// [learningMode]. Not checked against the deck's names: a card short of
   /// answer options falls back to flipping during review on its own.
-  @JsonKey(fromJson: _reviewModeFromJson, toJson: _reviewModeToJson)
+  @JsonKey(
+    fromJson: LearningSettingsJson.reviewModeFromJson,
+    toJson: LearningSettingsJson.reviewModeToJson,
+  )
   final ReviewMode? reviewMode;
 
   CreateDeck({
@@ -129,50 +139,6 @@ class CreateDeck extends BaseDeck {
     return CreateDeck.fromJson(map);
   }
 
-  static LearningMode? _learningModeFromJson(Object? json) => _fromStorageValue(
-    json,
-    'learningMode',
-    LearningMode.values,
-    (mode) => mode.storageValue,
-  );
-
-  static NameType? _nameTypeFromJson(Object? json) => _fromStorageValue(
-    json,
-    'nameType',
-    NameType.values,
-    (type) => type.storageValue,
-  );
-
-  static ReviewMode? _reviewModeFromJson(Object? json) => _fromStorageValue(
-    json,
-    'reviewMode',
-    ReviewMode.values,
-    (mode) => mode.storageValue,
-  );
-
-  static String? _learningModeToJson(LearningMode? mode) => mode?.storageValue;
-
-  static String? _nameTypeToJson(NameType? type) => type?.storageValue;
-
-  static String? _reviewModeToJson(ReviewMode? mode) => mode?.storageValue;
-
-  /// The one of [values] whose storage value [json] is, or `null`. A value
-  /// only a newer app knows, or one of the wrong type, reads as a deck that
-  /// sets none, rather than as no deck at all.
-  static T? _fromStorageValue<T>(
-    Object? json,
-    String key,
-    List<T> values,
-    String Function(T value) storageValueOf,
-  ) {
-    if (json == null) return null;
-    for (final value in values) {
-      if (storageValueOf(value) == json) return value;
-    }
-    _log.warn('Ignoring the unknown $key "$json"');
-    return null;
-  }
-
   CreateDeck _withConsistentSubdecks() {
     final subdecks = this.subdecks;
     if (subdecks == null) return this;
@@ -193,9 +159,7 @@ class CreateDeck extends BaseDeck {
           dropped.add('$name in ${subdeck.id}');
         }
       }
-      consistent.add(
-        CreateSubdeck(id: subdeck.id, name: subdeck.name, speciesNames: names),
-      );
+      consistent.add(subdeck.withSpeciesNames(names));
     }
     if (dropped.isNotEmpty) {
       _log.warn(

@@ -16,6 +16,7 @@ import 'package:discere/learning/flashcard/service/fsrs_service.dart';
 import 'package:discere/learning/flashcard/service/multiple_choice_distractor_pool_service.dart';
 import 'package:discere/learning/model/base_deck.dart';
 import 'package:discere/learning/model/deck_config.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/deck_stat.dart';
 import 'package:discere/learning/model/flashcard_stat.dart';
 import 'package:discere/learning/service/decks_service.dart';
@@ -31,6 +32,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../mocks.mocks.dart';
+import '../../support/answerable_cards_in_deck_mode.dart';
 
 class TestFlashcardService implements FlashcardService {
   @override
@@ -58,6 +60,7 @@ class TestFlashcardReviewService implements FlashcardReviewService {
   Future<List<SpeciesWithLocalImages>> getFlashCardsForReview(
     String deckId,
     DeckConfig config,
+    DeckLearningModes learningModes,
   ) async {
     getFlashCardsCallCount++;
     return [_speciesWithImages('sp1')];
@@ -68,12 +71,14 @@ class TestFlashcardReviewService implements FlashcardReviewService {
     String speciesId,
     String deckId,
     DeckConfig config,
+    DeckLearningModes learningModes,
   ) async => const {};
 
   @override
   Future<void> initializeNextBatch(
     String deckId,
-    DeckConfig config, {
+    DeckConfig config,
+    DeckLearningModes learningModes, {
     int batchSize = 10,
   }) async {}
 
@@ -82,6 +87,7 @@ class TestFlashcardReviewService implements FlashcardReviewService {
     String speciesId,
     String deckId,
     DeckConfig config,
+    DeckLearningModes learningModes,
     ReviewGrade grade,
   ) async => FlashcardStat(speciesId: speciesId, deckId: deckId);
 
@@ -235,7 +241,7 @@ void main() {
             value: DeckSessionService(
               flashcardReviewService: flashcardReviewService,
               decksService: decksService,
-              answerableCards: MockAnswerableCardsService(),
+              answerableCards: answerableCardsInDeckMode(),
               enrichmentQueueService: enrichmentQueueService,
               distractorPoolService: MultipleChoiceDistractorPoolService(
                 taxonomyRepository: MockTaxonomyRepository(),
@@ -308,7 +314,7 @@ void main() {
               value: DeckSessionService(
                 flashcardReviewService: flashcardReviewService,
                 decksService: decksService,
-                answerableCards: MockAnswerableCardsService(),
+                answerableCards: answerableCardsInDeckMode(),
                 enrichmentQueueService: enrichmentQueueService,
                 distractorPoolService: MultipleChoiceDistractorPoolService(
                   taxonomyRepository: MockTaxonomyRepository(),

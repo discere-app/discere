@@ -250,9 +250,9 @@ void main() {
         final plan = await service.plan(_joined, [_joined]);
 
         expect(plan.subdecks, [
-          (id: 's1', name: 'One'),
-          (id: 's2', name: 'Two'),
-          (id: 's3', name: 'New'),
+          (id: 's1', name: 'One', learningMode: null),
+          (id: 's2', name: 'Two', learningMode: null),
+          (id: 's3', name: 'New', learningMode: null),
         ]);
         expect(plan.subdeckMembership.speciesCounts, {
           's1': 1,
@@ -318,6 +318,58 @@ void main() {
           ('s2', true),
           ('s3', true),
         ]);
+      });
+
+      group('learning modes', () {
+        /// [_joined] with its new subdeck asked by genus.
+        final byGenus = _deck(
+          'all',
+          [_greatWhite, _blueShark, _whaleShark, _hammerhead],
+          supersedes: ['level-1', 'level-2'],
+          subdecks: [
+            ..._joined.subdecks!.take(2),
+            CreateSubdeck(
+              id: 's3',
+              name: 'New',
+              speciesNames: {_hammerhead},
+              learningMode: LearningMode.genus,
+            ),
+          ],
+        );
+
+        Future<Map<String, LearningMode?>> modesOf(String deckId) async => {
+          for (final s in await stack.decksService.getSubdecks(deckId))
+            s.id: s.learningMode,
+        };
+
+        test('a fresh import plans and stores the subdecks in the modes the '
+            'entry gives them', () async {
+          final plan = await service.plan(byGenus, [byGenus]);
+          final merged = await service.merge(
+            plan,
+            activeSubdeckIds: plan.suggestedActiveSubdeckIds,
+          );
+
+          expect(plan.subdecks.last.learningMode, LearningMode.genus);
+          expect(await modesOf(merged.targetDeckId), {
+            's1': null,
+            's2': null,
+            's3': LearningMode.genus,
+          });
+        });
+
+        test('an entry already imported keeps the modes it has', () async {
+          final target = await import(_joined);
+
+          final plan = await service.plan(byGenus, [byGenus]);
+          await service.merge(
+            plan,
+            activeSubdeckIds: plan.suggestedActiveSubdeckIds,
+          );
+
+          expect(plan.subdecks.last.learningMode, isNull);
+          expect(await modesOf(target), {'s1': null, 's2': null, 's3': null});
+        });
       });
 
       test('an entry already imported has exactly the chosen ones on, even '

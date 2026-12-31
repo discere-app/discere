@@ -1,16 +1,18 @@
 import 'package:discere/catalog/model/taxon_rank.dart';
 import 'package:discere/catalog/repository/taxon_assignment_repository.dart';
+import 'package:discere/learning/model/deck_config.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/deck_stat.dart';
 import 'package:discere/learning/model/learning_mode.dart';
-import 'package:discere/learning/model/name_type.dart';
 import 'package:discere/learning/repository/flashcard_stat_mode_repository.dart';
 import 'package:discere/learning/repository/flashcard_stat_repository.dart';
 import 'package:discere/learning/repository/subdeck_repository.dart';
 
-/// Which of a deck's species are cards in a learning mode.
+/// Which of a deck's species are cards, each in the learning mode it is
+/// asked in ([DeckLearningModes]: the deck's, or its subdeck's).
 ///
 /// Two kinds of species are no card: one in a subdeck the user switched off,
-/// and one without an answer in the mode ([LearningMode.hasNoAnswerFor]) —
+/// and one without an answer in its mode ([LearningMode.hasNoAnswerFor]) —
 /// no genus in genus mode, no family or a placeholder family in family mode.
 /// Such a species is never initialized, never counted, never due, never in
 /// a reminder. Its rows are only left out when read, never changed: they
@@ -25,6 +27,11 @@ import 'package:discere/learning/repository/subdeck_repository.dart';
 /// it. So it is worked out again for every question: from the deck's
 /// species and subdecks in the user database and the ranks the reference
 /// database leaves unassigned for them, nothing more.
+///
+/// A species has rows for every mode it was ever asked in — the progress of
+/// each is kept apart (`flashcard_stats`), and a deck seeds a mode's rows for
+/// all its species. Only the row of the mode it is asked in now is its card;
+/// every count here reads that one.
 class AnswerableCardsService {
   final FlashcardStatRepository _stats;
   final FlashcardStatModeRepository _modeStats;
@@ -38,20 +45,40 @@ class AnswerableCardsService {
     this._subdecks,
   );
 
-  /// The species of [deckId] that are no card in [learningMode]. In species
-  /// mode, which asks nothing a species could lack, only those in a
+  /// The learning mode each species of the deck [config] describes is asked
+  /// in. A review session reads it once, alongside [config], and hands the
+  /// same value to every call, as it does the config.
+  ///
+  /// A deck none of whose subdecks sets a mode costs one query: there is no
+  /// need to look up which species lie where.
+  Future<DeckLearningModes> learningModesOf(DeckConfig config) async {
+    final subdecks = await _subdecks.getSubdecks(config.deckId);
+    if (subdecks.every((subdeck) => subdeck.learningMode == null)) {
+      return DeckLearningModes.uniform(config.learningMode);
+    }
+    return DeckLearningModes.of(
+      config.learningMode,
+      subdecks: subdecks,
+      subdeckIdBySpeciesId: await _subdecks.getSubdeckIdBySpeciesId(
+        config.deckId,
+      ),
+    );
+  }
+
+  /// The species of [deckId] that are no card in the mode [modes] asks each
+  /// of them in. Where no species is asked for a rank, only those in a
   /// switched-off subdeck, and that costs no lookup in the reference
   /// database.
   Future<Set<String>> speciesWithoutCard(
     String deckId,
-    LearningMode learningMode,
+    DeckLearningModes modes,
   ) async {
     final inactive = await _subdecks.getSpeciesIdsInInactiveSubdecks(deckId);
-    if (learningMode.askedRank == null) return inactive;
+    if (!modes.asksForRank) return inactive;
     return _withoutCardAmong(
       await _stats.getSpeciesIdsByDeckId(deckId),
       inactive,
-      learningMode,
+      modes,
     );
   }
 
@@ -64,46 +91,45 @@ class AnswerableCardsService {
     );
   }
 
-  /// [FlashcardStatRepository.getDeckStat], counting only the cards of
-  /// [learningMode].
+  /// [FlashcardStatRepository.getDeckStat] for the deck [config] describes,
+  /// counting only its cards, each species in its own learning mode
+  /// ([learningModesOf]).
   ///
-  /// Counted from the mode's rows themselves once some species are left
-  /// out: a row of such a species may carry a review date from before it
-  /// stopped being a card, and must not count as initialized or due.
-  Future<DeckStat> deckStat(
-    String deckId, {
-    required LearningMode learningMode,
-    required NameType nameType,
-  }) async {
+  /// Counted from the rows themselves once some species are left out or the
+  /// deck is mixed: a row of a left-out species may carry a review date from
+  /// before it stopped being a card, and a species keeps the rows of every
+  /// mode it was ever asked in — only the row of the mode it is asked in now
+  /// counts as initialized or due.
+  Future<DeckStat> deckStat(DeckConfig config) async {
+    final deckId = config.deckId;
+    final modes = await learningModesOf(config);
     Future<DeckStat> allSpecies() => _stats.getDeckStat(
       deckId,
-      learningMode: learningMode,
-      nameType: nameType,
+      learningMode: modes.deckMode,
+      nameType: config.nameType,
     );
     final inactive = await _subdecks.getSpeciesIdsInInactiveSubdecks(deckId);
-    if (inactive.isEmpty && learningMode.askedRank == null) {
-      return allSpecies();
-    }
+    if (inactive.isEmpty && !modes.asksForRank) return allSpecies();
 
     final deckSpecies = await _stats.getSpeciesIdsByDeckId(deckId);
-    final withoutCard = await _withoutCardAmong(
-      deckSpecies,
-      inactive,
-      learningMode,
-    );
-    if (withoutCard.isEmpty) return allSpecies();
+    final withoutCard = await _withoutCardAmong(deckSpecies, inactive, modes);
+    if (withoutCard.isEmpty && modes.isUniform) return allSpecies();
 
     final cards = deckSpecies.difference(withoutCard);
-    final reviewDates = await _modeStats.getNextReviewDates(
-      deckId,
-      learningMode,
-      nameType,
-    );
+    final reviewDatesByMode = {
+      for (final mode in modes.usedModes)
+        mode: await _modeStats.getNextReviewDates(
+          deckId,
+          mode,
+          config.nameType,
+        ),
+    };
     final now = DateTime.now();
     var initialized = 0;
     var due = 0;
     for (final speciesId in cards) {
-      final nextReview = reviewDates[speciesId];
+      final nextReview =
+          reviewDatesByMode[modes.modeOf(speciesId)]![speciesId];
       if (nextReview == null) continue;
       initialized++;
       if (!nextReview.isAfter(now)) due++;
@@ -112,14 +138,16 @@ class AnswerableCardsService {
   }
 
   /// The review dates a reminder counts, across all decks: those of the
-  /// cards of each deck's active learning mode and name type. A row of a
-  /// mode the deck is not in, of a species in a switched-off subdeck, or of
-  /// a species without an answer in the mode, is no card due.
+  /// cards in each deck's active name type, each species in its own
+  /// learning mode. A row of a mode the species is not asked in, of a
+  /// species in a switched-off subdeck, or of a species without an answer in
+  /// its mode, is no card due.
   ///
   /// Runs whenever a session ends, for every deck at once, so it costs two
   /// queries on the user database — the rows, and the species of every
   /// switched-off subdeck — and, only when some deck is in genus or family
-  /// mode, one lookup of those decks' species in the reference database.
+  /// mode, or has a subdeck in one, one lookup of those species in the
+  /// reference database.
   Future<List<DateTime>> reviewDatesOfCards() async {
     final inactiveByDeckId = await _subdecks
         .getSpeciesIdsInInactiveSubdecksByDeckId();
@@ -145,30 +173,35 @@ class AnswerableCardsService {
   }
 
   /// The rule itself: of [deckSpecies], those in a switched-off subdeck
-  /// ([inactive]) and those without an answer in [learningMode].
+  /// ([inactive]) and those without an answer in the mode [modes] asks them
+  /// in.
   Future<Set<String>> _withoutCardAmong(
     Set<String> deckSpecies,
     Set<String> inactive,
-    LearningMode learningMode,
+    DeckLearningModes modes,
   ) async {
-    if (learningMode.askedRank == null) return inactive;
+    if (!modes.asksForRank) return inactive;
     return {
       ...inactive,
-      ...await _withoutAnswerAmong(
-        deckSpecies.difference(inactive),
-        learningMode,
-      ),
+      ...await _withoutAnswerAmong(deckSpecies.difference(inactive), modes),
     };
   }
 
+  /// Looks up only the species asked for a rank: one asked for the species
+  /// itself always has an answer.
   Future<Set<String>> _withoutAnswerAmong(
     Set<String> speciesIds,
-    LearningMode learningMode,
+    DeckLearningModes modes,
   ) async {
-    final unassigned = await _assignments.unassignedRanksOf(speciesIds);
+    final asking = {
+      for (final speciesId in speciesIds)
+        if (modes.modeOf(speciesId).askedRank != null) speciesId,
+    };
+    if (asking.isEmpty) return const {};
+    final unassigned = await _assignments.unassignedRanksOf(asking);
     return {
       for (final MapEntry(key: speciesId, value: ranks) in unassigned.entries)
-        if (learningMode.hasNoAnswerGiven(ranks)) speciesId,
+        if (modes.modeOf(speciesId).hasNoAnswerGiven(ranks)) speciesId,
     };
   }
 }

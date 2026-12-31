@@ -27,7 +27,10 @@ class SubdeckDraft {
     List<Subdeck> subdecks,
     Map<String, String> subdeckIdBySpeciesId,
   ) => SubdeckDraft(
-    subdecks: [for (final s in subdecks) (id: s.id, name: s.name)],
+    subdecks: [
+      for (final s in subdecks)
+        (id: s.id, name: s.name, learningMode: s.learningMode),
+    ],
     subdeckIdBySpeciesId: subdeckIdBySpeciesId,
     activeSubdeckIds: {
       for (final s in subdecks)
@@ -57,9 +60,10 @@ class SubdeckDraft {
     };
   }
 
-  /// A new subdeck at the end, switched on and without species.
+  /// A new subdeck at the end, switched on, in the deck's learning mode and
+  /// without species.
   SubdeckDraft add({required String id, required String name}) => SubdeckDraft(
-    subdecks: [...subdecks, (id: id, name: name)],
+    subdecks: [...subdecks, (id: id, name: name, learningMode: null)],
     subdeckIdBySpeciesId: subdeckIdBySpeciesId,
     activeSubdeckIds: {...activeSubdeckIds, id},
   );
@@ -67,7 +71,9 @@ class SubdeckDraft {
   SubdeckDraft rename(String subdeckId, String name) => SubdeckDraft(
     subdecks: [
       for (final subdeck in subdecks)
-        subdeck.id == subdeckId ? (id: subdeckId, name: name) : subdeck,
+        subdeck.id == subdeckId
+            ? (id: subdeckId, name: name, learningMode: subdeck.learningMode)
+            : subdeck,
     ],
     subdeckIdBySpeciesId: subdeckIdBySpeciesId,
     activeSubdeckIds: activeSubdeckIds,

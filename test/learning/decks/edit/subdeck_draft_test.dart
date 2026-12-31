@@ -1,12 +1,13 @@
 import 'package:discere/learning/decks/edit/subdeck_draft.dart';
+import 'package:discere/learning/model/learning_mode.dart';
 import 'package:discere/learning/model/subdeck.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _saved = SubdeckDraft(
   subdecks: [
-    (id: 'l1', name: 'One'),
-    (id: 'l2', name: 'Two'),
-    (id: 'l3', name: 'Three'),
+    (id: 'l1', name: 'One', learningMode: null),
+    (id: 'l2', name: 'Two', learningMode: null),
+    (id: 'l3', name: 'Three', learningMode: null),
   ],
   subdeckIdBySpeciesId: {'sp-a': 'l1', 'sp-b': 'l2', 'unresolved': 'l1'},
   activeSubdeckIds: {'l1', 'l3'},
@@ -26,12 +27,16 @@ void main() {
           name: 'B',
           sortOrder: 1,
           isActive: false,
+          learningMode: LearningMode.genus,
         ),
       ],
       const {'sp-a': 'l2'},
     );
 
-    expect(draft.subdecks, [(id: 'l1', name: 'A'), (id: 'l2', name: 'B')]);
+    expect(draft.subdecks, [
+      (id: 'l1', name: 'A', learningMode: null),
+      (id: 'l2', name: 'B', learningMode: LearningMode.genus),
+    ]);
     expect(draft.subdeckIdBySpeciesId, {'sp-a': 'l2'});
     expect(draft.activeSubdeckIds, {'l1'});
   });
@@ -40,7 +45,7 @@ void main() {
     test('add puts a switched-on subdeck at the end', () {
       final draft = _saved.add(id: 'new', name: 'New');
 
-      expect(draft.subdecks.last, (id: 'new', name: 'New'));
+      expect(draft.subdecks.last, (id: 'new', name: 'New', learningMode: null));
       expect(draft.subdecks, hasLength(4));
       expect(draft.activeSubdeckIds, {'l1', 'l3', 'new'});
     });
@@ -50,6 +55,19 @@ void main() {
 
       expect(draft.subdecks.map((s) => s.name), ['One', 'Second', 'Three']);
       expect(draft.subdecks.map((s) => s.id), ['l1', 'l2', 'l3']);
+    });
+
+    test('rename keeps the learning mode', () {
+      const saved = SubdeckDraft(
+        subdecks: [(id: 'l1', name: 'One', learningMode: LearningMode.genus)],
+        subdeckIdBySpeciesId: {},
+        activeSubdeckIds: {'l1'},
+      );
+
+      expect(
+        saved.rename('l1', 'Corals').subdecks.single.learningMode,
+        LearningMode.genus,
+      );
     });
 
     test('remove takes its species into no subdeck and leaves the rest', () {

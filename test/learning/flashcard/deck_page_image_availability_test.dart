@@ -17,6 +17,7 @@ import 'package:discere/learning/flashcard/service/fsrs_service.dart';
 import 'package:discere/learning/flashcard/service/multiple_choice_distractor_pool_service.dart';
 import 'package:discere/learning/model/base_deck.dart';
 import 'package:discere/learning/model/deck_config.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/deck_stat.dart';
 import 'package:discere/learning/model/flashcard_stat.dart';
 import 'package:discere/learning/model/review_mode.dart';
@@ -34,6 +35,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../mocks.mocks.dart';
+import '../../support/answerable_cards_in_deck_mode.dart';
 
 /// Covers DeckPageState's (lib/learning/flashcard/deck_page.dart) handling
 /// of species that don't have a locally downloaded image yet: cards without
@@ -88,6 +90,7 @@ class TestFlashcardReviewService extends Fake
   Future<List<SpeciesWithLocalImages>> getFlashCardsForReview(
     String deckId,
     DeckConfig config,
+    DeckLearningModes learningModes,
   ) async => _order.map((id) => _flashcardsBySpeciesId[id]!).toList();
 
   @override
@@ -108,6 +111,7 @@ class TestFlashcardReviewService extends Fake
     String speciesId,
     String deckId,
     DeckConfig config,
+    DeckLearningModes learningModes,
   ) async => const {
     ReviewGrade.again: '1m',
     ReviewGrade.hard: '10m',
@@ -120,6 +124,7 @@ class TestFlashcardReviewService extends Fake
     String speciesId,
     String deckId,
     DeckConfig config,
+    DeckLearningModes learningModes,
     ReviewGrade grade,
   ) async {
     reviews.add((speciesId, grade));
@@ -288,7 +293,7 @@ Widget _buildApp(
         value: DeckSessionService(
           flashcardReviewService: flashcardReviewService,
           decksService: decksService,
-          answerableCards: MockAnswerableCardsService(),
+          answerableCards: answerableCardsInDeckMode(),
           enrichmentQueueService: enrichmentQueueService,
           distractorPoolService: MultipleChoiceDistractorPoolService(
             taxonomyRepository: MockTaxonomyRepository(),

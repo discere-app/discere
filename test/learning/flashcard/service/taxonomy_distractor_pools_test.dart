@@ -5,8 +5,10 @@ import 'package:discere/learning/flashcard/answer_options_presenter.dart';
 import 'package:discere/learning/flashcard/flashcard_species_presenter.dart';
 import 'package:discere/learning/flashcard/service/multiple_choice_distractor_pool_service.dart';
 import 'package:discere/learning/flashcard/service/taxonomy_distractor_pools.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/learning_mode.dart';
 import 'package:discere/learning/model/name_type.dart';
+import 'package:discere/learning/model/subdeck.dart';
 import 'package:discere/shared/model/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
@@ -26,6 +28,10 @@ class _RecordingPoolService extends Fake
     implements MultipleChoiceDistractorPoolService {
   final List<String> builtFor = [];
 
+  /// What each pool was built from: the mode and the deck species handed in,
+  /// joined, since a record compares a list by identity.
+  final List<(LearningMode, String)> builtFrom = [];
+
   @override
   Future<List<String>> buildPool({
     required Species currentSpecies,
@@ -36,6 +42,7 @@ class _RecordingPoolService extends Fake
     int minimumDistinctNames = AnswerOptionsPresenter.minimumPoolSize,
   }) async {
     builtFor.add(currentSpecies.id);
+    builtFrom.add((learningMode, deckSpecies.map((s) => s.id).join(', ')));
     return ['pool of ${currentSpecies.classification.genusId}'];
   }
 }
@@ -69,11 +76,13 @@ Species _species(String id, {String? genusId = 'genus-1'}) => Species(
 TaxonomyDistractorPools _pools(
   _RecordingPoolService poolService,
   List<Species> deckSpecies, {
-  LearningMode learningMode = LearningMode.species,
+  DeckLearningModes learningModes = const DeckLearningModes.uniform(
+    LearningMode.species,
+  ),
 }) => TaxonomyDistractorPools(
   poolService: poolService,
   deckSpecies: deckSpecies,
-  learningMode: learningMode,
+  learningModes: learningModes,
   nameType: NameType.commonName,
   language: Language.en,
 );
@@ -142,7 +151,7 @@ void main() {
     final pools = _pools(
       poolService,
       [first, second],
-      learningMode: LearningMode.genus,
+      learningModes: const DeckLearningModes.uniform(LearningMode.genus),
     );
 
     await pools.poolFor(first);
@@ -151,6 +160,60 @@ void main() {
     // Both species sit in family-1, so genus mode sees a single scope even
     // though their genera differ.
     expect(poolService.builtFor, ['sp1']);
+  });
+
+  /// A family deck of two fish whose `corals` subdeck asks its one species
+  /// by genus.
+  group('a deck asking in more than one mode', () {
+    final fish = [_species('fish-1'), _species('fish-2', genusId: 'genus-2')];
+    final coral = _species('coral', genusId: 'genus-3');
+    final reefModes = DeckLearningModes.of(
+      LearningMode.family,
+      subdecks: const [
+        Subdeck(
+          deckId: 'reef',
+          id: 'corals',
+          name: 'Corals',
+          sortOrder: 0,
+          isActive: true,
+          learningMode: LearningMode.genus,
+        ),
+      ],
+      subdeckIdBySpeciesId: const {'coral': 'corals'},
+    );
+
+    test('builds each card\'s pool in its own mode, from the deck species '
+        'asked in that mode alone', () async {
+      final pools = _pools(
+        poolService,
+        [...fish, coral],
+        learningModes: reefModes,
+      );
+
+      await pools.poolFor(coral);
+      await pools.poolFor(fish.first);
+
+      expect(poolService.builtFrom, [
+        (LearningMode.genus, 'coral'),
+        (LearningMode.family, 'fish-1, fish-2'),
+      ]);
+    });
+
+    test('keeps the modes when a species leaves the deck', () async {
+      final pools = _pools(
+        poolService,
+        [...fish, coral],
+        learningModes: reefModes,
+      ).withoutSpecies('fish-2');
+
+      await pools.poolFor(coral);
+      await pools.poolFor(fish.first);
+
+      expect(poolService.builtFrom, [
+        (LearningMode.genus, 'coral'),
+        (LearningMode.family, 'fish-1'),
+      ]);
+    });
   });
 
   group('answer options for every card', () {
@@ -207,7 +270,7 @@ void main() {
           taxonomyRepository: taxonomyRepository,
         ),
         deckSpecies: deckSpecies,
-        learningMode: LearningMode.species,
+        learningModes: const DeckLearningModes.uniform(LearningMode.species),
         nameType: NameType.commonName,
         language: Language.en,
       );

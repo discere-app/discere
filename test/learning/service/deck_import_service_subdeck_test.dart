@@ -1,5 +1,6 @@
 import 'package:discere/learning/model/create_deck.dart';
 import 'package:discere/learning/model/create_subdeck.dart';
+import 'package:discere/learning/model/learning_mode.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/learning_test_stack.dart';
@@ -16,7 +17,8 @@ const _deckJson = '''
     {"id": "l1", "name": "Level 1",
      "speciesNames": ["Carcharodon carcharias"]},
     {"id": "l2", "name": "Level 2",
-     "speciesNames": ["Prionace glauca", "Zzz unknownus"]}
+     "speciesNames": ["Prionace glauca", "Zzz unknownus"],
+     "learningMode": "genus"}
   ]
 }
 ''';
@@ -170,6 +172,52 @@ void main() {
     );
     expect(await stack.subdecks.getSubdeckIdBySpeciesId(created.deckId), {
       _greatWhite: 'l1',
+    });
+  });
+  group('a subdeck\'s learning mode', () {
+    Future<List<LearningMode?>> modesOf(String deckId) async => [
+      for (final s in await stack.decksService.getSubdecks(deckId))
+        s.learningMode,
+    ];
+
+    test('is stored on import', () async {
+      expect(await modesOf(deckId), [null, LearningMode.genus]);
+    });
+
+    test('is shared as stored, and a subdeck in the deck\'s mode without '
+        'the key', () async {
+      final shared = (await stack.decksService.getCreateDeck(deckId)).toJson();
+      final reimported = await stack.importService.importDecks([
+        CreateDeck.fromJson(shared),
+      ]);
+
+      final [first, second] = [
+        for (final s in shared['subdecks'] as List) s as Map<String, dynamic>,
+      ];
+      expect(first.containsKey('learningMode'), isFalse);
+      expect(second['learningMode'], 'genus');
+      expect(await modesOf(reimported.importedDeckIds.single), [
+        null,
+        LearningMode.genus,
+      ]);
+    });
+
+    test('is kept by a deck created from a reviewed species list', () async {
+      final created = await stack.importService.importDeckFromSpeciesNames(
+        name: 'Reviewed',
+        description: '',
+        scientificNames: ['Prionace glauca'],
+        subdecks: const [
+          CreateSubdeck(
+            id: 'corals',
+            name: 'Corals',
+            speciesNames: {'Prionace glauca'},
+            learningMode: LearningMode.genus,
+          ),
+        ],
+      );
+
+      expect(await modesOf(created.deckId), [LearningMode.genus]);
     });
   });
 }

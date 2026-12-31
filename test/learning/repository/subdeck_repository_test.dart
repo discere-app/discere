@@ -1,3 +1,4 @@
+import 'package:discere/learning/model/learning_mode.dart';
 import 'package:discere/learning/model/subdeck_edit.dart';
 import 'package:discere/learning/model/subdeck_structure.dart';
 import 'package:discere/learning/repository/subdeck_repository.dart';
@@ -12,8 +13,8 @@ SubdeckStructure _levels({
   Map<String, String> bySpecies = const {'sp-a': 'l1', 'sp-b': 'l2'},
   Map<String, String> byName = const {},
   List<SubdeckHeading> subdecks = const [
-    (id: 'l1', name: 'Level 1'),
-    (id: 'l2', name: 'Level 2'),
+    (id: 'l1', name: 'Level 1', learningMode: null),
+    (id: 'l2', name: 'Level 2', learningMode: null),
   ],
 }) => SubdeckStructure(
   subdecks: subdecks,
@@ -61,8 +62,8 @@ void main() {
       _deckId,
       _levels(
         subdecks: const [
-          (id: 'l1', name: 'Beginner'),
-          (id: 'l3', name: 'Level 3'),
+          (id: 'l1', name: 'Beginner', learningMode: null),
+          (id: 'l3', name: 'Level 3', learningMode: null),
         ],
         bySpecies: const {'sp-a': 'l3', 'sp-c': 'l1'},
       ),
@@ -76,6 +77,58 @@ void main() {
     expect(await repository.getSubdeckIdBySpeciesId(_deckId), {
       'sp-a': 'l3',
       'sp-c': 'l1',
+    });
+  });
+
+  group('learning mode', () {
+    Future<Map<String, LearningMode?>> modes() async => {
+      for (final subdeck in await repository.getSubdecks(_deckId))
+        subdeck.id: subdeck.learningMode,
+    };
+
+    test('a written subdeck starts in the mode its heading gives', () async {
+      await repository.writeStructure(
+        _deckId,
+        _levels(
+          subdecks: const [
+            (id: 'l1', name: 'Level 1', learningMode: null),
+            (id: 'corals', name: 'Corals', learningMode: LearningMode.genus),
+          ],
+          bySpecies: const {'sp-a': 'l1', 'sp-b': 'corals'},
+        ),
+      );
+
+      expect(await modes(), {'l1': null, 'corals': LearningMode.genus});
+    });
+
+    test('rewriting keeps the mode a subdeck has, whatever the new heading '
+        'says, and gives a new subdeck its own', () async {
+      await repository.writeStructure(
+        _deckId,
+        _levels(
+          subdecks: const [
+            (id: 'l1', name: 'Level 1', learningMode: LearningMode.family),
+            (id: 'l2', name: 'Level 2', learningMode: null),
+          ],
+        ),
+      );
+
+      await repository.writeStructure(
+        _deckId,
+        _levels(
+          subdecks: const [
+            (id: 'l1', name: 'Level 1', learningMode: LearningMode.genus),
+            (id: 'l2', name: 'Level 2', learningMode: LearningMode.genus),
+            (id: 'corals', name: 'Corals', learningMode: LearningMode.genus),
+          ],
+        ),
+      );
+
+      expect(await modes(), {
+        'l1': LearningMode.family,
+        'l2': null,
+        'corals': LearningMode.genus,
+      });
     });
   });
 
@@ -128,8 +181,8 @@ void main() {
 
   group('applyEdit', () {
     const levels = [
-      (id: 'l1', name: 'Level 1'),
-      (id: 'l2', name: 'Level 2'),
+      (id: 'l1', name: 'Level 1', learningMode: null),
+      (id: 'l2', name: 'Level 2', learningMode: null),
     ];
 
     Future<Map<String, String>> unresolvedNames() async => {
@@ -177,9 +230,9 @@ void main() {
         _deckId,
         const SubdeckEdit(
           subdecks: [
-            (id: 'new', name: 'New'),
-            (id: 'l2', name: 'Second'),
-            (id: 'l1', name: 'Level 1'),
+            (id: 'new', name: 'New', learningMode: null),
+            (id: 'l2', name: 'Second', learningMode: null),
+            (id: 'l1', name: 'Level 1', learningMode: null),
           ],
           moves: {},
         ),
@@ -203,7 +256,7 @@ void main() {
       await repository.applyEdit(
         _deckId,
         const SubdeckEdit(
-          subdecks: [...levels, (id: 'new', name: 'New')],
+          subdecks: [...levels, (id: 'new', name: 'New', learningMode: null)],
           moves: {'sp-a': 'new', 'sp-b': null, 'sp-c': 'new'},
         ),
       );
@@ -222,7 +275,10 @@ void main() {
 
       await repository.applyEdit(
         _deckId,
-        const SubdeckEdit(subdecks: [(id: 'l2', name: 'Level 2')], moves: {}),
+        const SubdeckEdit(
+          subdecks: [(id: 'l2', name: 'Level 2', learningMode: null)],
+          moves: {},
+        ),
       );
 
       expect(await repository.getSubdeckIdBySpeciesId(_deckId), {'sp-b': 'l2'});
@@ -242,7 +298,10 @@ void main() {
   });
 
   group('customization mark', () {
-    const edit = SubdeckEdit(subdecks: [(id: 'l1', name: 'L')], moves: {});
+    const edit = SubdeckEdit(
+      subdecks: [(id: 'l1', name: 'L', learningMode: null)],
+      moves: {},
+    );
 
     test('a deck starts without', () async {
       await repository.writeStructure(_deckId, _levels());

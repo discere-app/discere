@@ -2001,6 +2001,32 @@ CREATE TABLE flashcard_stats (
       expect(row[column], isNull, reason: column);
     }
   });
+
+  test('v25 -> v26 adds the learning mode to the subdecks, leaving the '
+      'subdecks already there in their deck\'s mode', () async {
+    final db = await openInMemoryUserDatabase();
+    addTearDown(db.close);
+    await db.execute('PRAGMA foreign_keys = OFF');
+    await db.execute('DROP TABLE deck_subdecks');
+    await db.execute('''
+      CREATE TABLE deck_subdecks (
+        deck_id TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
+        subdeck_id TEXT NOT NULL, name TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        PRIMARY KEY (deck_id, subdeck_id))''');
+    await db.insert('deck_subdecks', {
+      'deck_id': 'd1',
+      'subdeck_id': 'corals',
+      'name': 'Korallen',
+    });
+
+    await UserDbSchema.upgrade(db, 25, UserDbSchema.version);
+
+    final row = (await db.query('deck_subdecks')).single;
+    expect(row.containsKey('learning_mode'), isTrue);
+    expect(row['learning_mode'], isNull);
+  });
 }
 
 Future<bool> _tableExistsInTest(Database db, String table) async {

@@ -34,19 +34,15 @@ class FlashcardService {
   double get _globalDefaultRetention =>
       _userPreferencesService?.defaultDesiredRetention ?? 0.9;
 
-  /// The deck's progress in its learning mode, counting only the species
-  /// with an answer in it ([AnswerableCardsService.deckStat]). Empty when the
-  /// user database is closed underneath the call, which can outlive the page
-  /// that asked for it.
+  /// The deck's progress, each species counted in its own learning mode and
+  /// only with an answer in it ([AnswerableCardsService.deckStat]). Empty
+  /// when the user database is closed underneath the call, which can outlive
+  /// the page that asked for it.
   Future<DeckStat> getDeckStat(String deckId) {
     return toleratingClosedDatabase(_log, () async {
       final config = await getDeckConfig(deckId);
       final stopwatch = Stopwatch()..start();
-      final DeckStat deckStat = await _answerableCards.deckStat(
-        deckId,
-        learningMode: config.learningMode,
-        nameType: config.nameType,
-      );
+      final DeckStat deckStat = await _answerableCards.deckStat(config);
       stopwatch.stop();
       _log.debug(
         'getDeckStat deck=$deckId '

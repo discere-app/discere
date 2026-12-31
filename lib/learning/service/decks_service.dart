@@ -241,7 +241,8 @@ class DecksService extends ChangeNotifier {
   }
 
   /// [deckId] in the form it is shared in, with its current learning mode,
-  /// name type and review mode for the deck imported from it to start with.
+  /// name type and review mode, and each subdeck's own learning mode, for the
+  /// deck imported from it to start with.
   Future<CreateDeck> getCreateDeck(String deckId) async {
     final List<BaseDeck> decks = await _getRawDecksByIds({deckId});
     if (decks.isEmpty) {
@@ -277,6 +278,7 @@ class DecksService extends ChangeNotifier {
                       if (subdeckIdBySpeciesId[species.id] == subdeck.id)
                         species.getBinomialName(),
                   },
+                  learningMode: subdeck.learningMode,
                 ),
             ],
       learningMode: config.learningMode,
@@ -446,11 +448,7 @@ class DecksService extends ChangeNotifier {
       // combination's rows, so rendering the list does not have to write the
       // rows first. Seeding them belongs to the paths that need the rows
       // themselves — sourcing due cards and initializing a batch.
-      DeckStat deckStat = await _answerableCards.deckStat(
-        deck.id!,
-        learningMode: learningMode,
-        nameType: nameType,
-      );
+      DeckStat deckStat = await _answerableCards.deckStat(config);
       viewModels.add(
         DeckViewModel(
           stored: deck,

@@ -3,6 +3,7 @@ import 'package:discere/enrichment/media/service/species_media_service.dart';
 import 'package:discere/learning/flashcard/repository/species_photo_gap_ack_repository.dart';
 import 'package:discere/learning/flashcard/service/fsrs_service.dart';
 import 'package:discere/learning/model/deck_config.dart';
+import 'package:discere/learning/model/deck_learning_modes.dart';
 import 'package:discere/learning/model/flashcard_stat.dart';
 import 'package:discere/learning/model/learning_mode.dart';
 import 'package:discere/learning/model/name_type.dart';
@@ -19,10 +20,13 @@ import 'package:discere/shared/util/logger.dart';
 /// config/stat/notification surface shared with `decks/` and `app/` — every
 /// method here is exercised exclusively from within `flashcard/`.
 ///
-/// The deck's configuration is a parameter, not something this service looks
-/// up. One session reads it once and hands the same value to every call, so
-/// the learning mode a card was sourced for, the one its stats were written
-/// under and the retention its intervals were computed with cannot disagree.
+/// The deck's configuration and the learning mode of each of its species
+/// ([DeckLearningModes]) are parameters, not something this service looks
+/// up. One session reads them once and hands the same values to every call,
+/// so the learning mode a card was sourced for, the one its stats were
+/// written under and the retention its intervals were computed with cannot
+/// disagree. Which mode a card is in is always asked of the modes, never of
+/// `DeckConfig.learningMode`, the deck's default.
 class FlashcardReviewService {
   static final _log = Logger.forType(FlashcardReviewService);
 
@@ -57,31 +61,36 @@ class FlashcardReviewService {
     relearningSteps: config.relearningSteps,
   );
 
+  /// The due cards of every mode a species of the deck is asked in: a row
+  /// counts only for the mode [modes] asks its species in, since a species
+  /// keeps the rows of every mode it was ever asked in, and those may be due
+  /// too — a coral asked by genus is not due because its family row is.
   Future<List<SpeciesWithLocalImages>> getFlashCardsForReview(
     String deckId,
     DeckConfig config,
+    DeckLearningModes modes,
   ) async {
     final currentDate = DateTime.now();
-    final withoutCard = await _prepareCards(deckId, config);
+    final withoutCard = await _prepareCards(deckId, config, modes);
     // A row of such a species may still carry a review date from before it
     // stopped being a card; it stays as it is, and is not handed out.
-    final statsForReview =
-        (await _flashcardStatRepository.getFlashcardStatsForReview(
+    final speciesIds = <String>{
+      for (final mode in modes.usedModes)
+        for (final stat
+            in await _flashcardStatRepository.getFlashcardStatsForReview(
               deckId,
               currentDate,
-              config.learningMode,
+              mode,
               config.nameType,
             ))
-            .where((stat) => !withoutCard.contains(stat.speciesId))
-            .toList();
+          if (modes.modeOf(stat.speciesId) == mode &&
+              !withoutCard.contains(stat.speciesId))
+            stat.speciesId,
+    };
 
-    if (statsForReview.isEmpty) {
+    if (speciesIds.isEmpty) {
       return [];
     }
-
-    final Set<String> speciesIds = statsForReview
-        .map((stat) => stat.speciesId)
-        .toSet();
 
     final flashCards = await getFlashCardsForSpecies(speciesIds);
     flashCards.shuffle();
@@ -144,23 +153,54 @@ class FlashcardReviewService {
     return _speciesMediaService.resolveEnsuringSingleImage(speciesId);
   }
 
+  /// Initializes up to [batchSize] cards, across every mode the deck's
+  /// species are asked in ([DeckLearningModes.usedModes]): one card of each
+  /// mode in turn, for as long as that mode has uninitialized cards left, so
+  /// no mode waits for another — the corals of a reef deck come in among its
+  /// fish from the first batch on, rather than once every fish is in. A mode
+  /// that runs out leaves the rest of the batch to the others. The
+  /// uninitialized rows of a mode come in no particular order, so there is no
+  /// order within a mode to keep.
   Future<void> initializeNextBatch(
     String deckId,
-    DeckConfig config, {
+    DeckConfig config,
+    DeckLearningModes modes, {
     int batchSize = 10,
   }) async {
     // A review session starts this without awaiting it.
     await runToleratingClosedDatabase(
       _log,
       () => _writes.run(() async {
-        final withoutCard = await _prepareCards(deckId, config);
-        final uninitializedStats = await _modeStats.getUninitializedStats(
-          deckId,
-          config.learningMode,
-          config.nameType,
-          limit: batchSize,
-          excludedSpeciesIds: withoutCard,
-        );
+        final withoutCard = await _prepareCards(deckId, config, modes);
+        final deckSpecies = await _flashcardStatRepository
+            .getSpeciesIdsByDeckId(deckId);
+        final candidatesByMode = [
+          for (final mode in modes.usedModes)
+            // A species asked in another mode is no card of this one,
+            // however uninitialized its row here.
+            (await _modeStats.getUninitializedStats(
+              deckId,
+              mode,
+              config.nameType,
+              limit: batchSize,
+              excludedSpeciesIds: {
+                ...withoutCard,
+                for (final speciesId in deckSpecies)
+                  if (modes.modeOf(speciesId) != mode) speciesId,
+              },
+            )).toList(),
+        ];
+        final uninitializedStats = <FlashcardStat>[];
+        for (var turn = 0; uninitializedStats.length < batchSize; turn++) {
+          final round = [
+            for (final candidates in candidatesByMode)
+              if (turn < candidates.length) candidates[turn],
+          ];
+          if (round.isEmpty) break;
+          uninitializedStats.addAll(
+            round.take(batchSize - uninitializedStats.length),
+          );
+        }
 
         final now = DateTime.now();
         await _flashcardStatRepository.insertOrUpdateFlashcardStats({
@@ -171,32 +211,43 @@ class FlashcardReviewService {
     );
   }
 
-  /// Seeds a row of [config]'s mode for every species of the deck, and
-  /// returns the species that are no card in it (see
-  /// [AnswerableCardsService]).
-  Future<Set<String>> _prepareCards(String deckId, DeckConfig config) async {
-    await _flashcardStatRepository.ensureStatsForLearningMode(
-      deckId,
-      config.learningMode,
-      config.nameType,
-    );
-    return _answerableCards.speciesWithoutCard(deckId, config.learningMode);
+  /// Seeds a row of each of [modes]' modes for every species of the deck,
+  /// and returns the species that are no card in the mode they are asked in
+  /// (see [AnswerableCardsService]).
+  Future<Set<String>> _prepareCards(
+    String deckId,
+    DeckConfig config,
+    DeckLearningModes modes,
+  ) async {
+    for (final mode in modes.usedModes) {
+      await _flashcardStatRepository.ensureStatsForLearningMode(
+        deckId,
+        mode,
+        config.nameType,
+      );
+    }
+    return _answerableCards.speciesWithoutCard(deckId, modes);
   }
 
   /// Grades a single card. Does not touch notification scheduling — callers
   /// reviewing multiple cards in a row (e.g. a review session) should call
   /// `FlashcardService.rescheduleNotifications` once after the session ends,
   /// not per card.
+  ///
+  /// Graded in the mode [modes] asks the species in: the answer the user
+  /// gave was to that question, and only that mode's progress learns from
+  /// it.
   Future<FlashcardStat> reviewCard(
     String speciesId,
     String deckId,
     DeckConfig config,
+    DeckLearningModes modes,
     ReviewGrade grade,
   ) => _writes.run(() async {
     FlashcardStat flashcardStat = await _getFlashcardStat(
       speciesId,
       deckId,
-      config.learningMode,
+      modes.modeOf(speciesId),
       config.nameType,
     );
     final algorithm = _algorithmFor(config);
@@ -208,16 +259,18 @@ class FlashcardReviewService {
     return flashcardStat;
   });
 
-  /// Returns user-friendly interval strings for each grade.
+  /// Returns user-friendly interval strings for each grade, from the
+  /// progress [reviewCard] would grade.
   Future<Map<ReviewGrade, String>> getPreviewIntervals(
     String speciesId,
     String deckId,
     DeckConfig config,
+    DeckLearningModes modes,
   ) async {
     final stat = await _getFlashcardStat(
       speciesId,
       deckId,
-      config.learningMode,
+      modes.modeOf(speciesId),
       config.nameType,
     );
     return _algorithmFor(config).previewIntervals(stat);

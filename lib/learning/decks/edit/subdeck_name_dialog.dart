@@ -15,7 +15,9 @@ Future<SubdeckHeading?> askForNewSubdeck(
     title: context.loc.editDeckSubdeckAddTitle,
     isTaken: draft.isNameTaken,
   );
-  return name == null ? null : (id: const Uuid().v4(), name: name);
+  return name == null
+      ? null
+      : (id: const Uuid().v4(), name: name, learningMode: null);
 }
 
 /// Asks for a subdeck's name, starting from [initialName]. Resolves to the
